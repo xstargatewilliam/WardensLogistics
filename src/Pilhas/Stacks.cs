@@ -50,8 +50,35 @@ namespace WardensLogistics.Pilhas
         private static int _backpackId = -1;
         private static int _backpackFrame = -1;
 
-        public static bool Enabled => Plugin.StackEnabled.Value && StackSize > 1;
-        public static int StackSize => Core.Progress.StackSize(Mathf.Clamp(Plugin.StackSize.Value, 1, 100000));
+        /// <summary>Convidado em multiplayer usa o tamanho ditado pelo anfitrião (0 = pilhas desligadas lá).</summary>
+        public static bool Enabled => Core.Net.HostStack >= 0 ? Core.Net.HostStack > 1 : Plugin.StackEnabled.Value && StackSize > 1;
+        public static int StackSize => Core.Net.HostStack > 0
+            ? Core.Net.HostStack
+            : Core.Progress.StackSize(Mathf.Clamp(Plugin.StackSize.Value, 1, 100000));
+
+        /// <summary>
+        /// Modo desinstalação: nada novo entra num inventário que já passou da capacidade
+        /// original; o jogador esvazia o excesso com calma e depois remove o mod.
+        /// </summary>
+        public static bool UninstallMode => Plugin.UninstallMode.Value;
+
+        /// <summary>Máquinas que produzem itens (para o alerta de "máquina cheia"): inventário -> objeto.</summary>
+        public static readonly Dictionary<int, GameObject> Generators = new Dictionary<int, GameObject>();
+
+        /// <summary>Inventários de máquinas e foguetes acima da capacidade original.</summary>
+        public static int MachinesOverCapacity()
+        {
+            int n = 0;
+            var handler = InventoriesHandler.Instance;
+            if (handler == null) return 0;
+            foreach (var set in new[] { MachineInventories, OptimizerInventories, RocketInventories })
+                foreach (int id in set)
+                {
+                    var inv = handler.GetInventoryById(id);
+                    if (inv != null && inv.GetInsideWorldObjects().Count > inv.GetSize()) n++;
+                }
+            return n;
+        }
 
         /// <summary>Marca um inventário como empilhável (baús são registrados ao surgir no mundo).</summary>
         public static void Register(Inventory inventory)
@@ -71,6 +98,7 @@ namespace WardensLogistics.Pilhas
         public static bool TryRegisterMachine(GameObject root, Inventory inventory)
         {
             if (root == null || inventory == null) return false;
+            if (root.GetComponentInChildren<MachineGenerator>(true) != null) Generators[inventory.GetId()] = root;
             foreach (var t in NeverStack)
                 if (root.GetComponentInChildren(t, true) != null) return false;
             if (root.GetComponentInChildren<MachineRocketBackAndForth>(true) != null)
@@ -342,7 +370,7 @@ namespace WardensLogistics.Pilhas
             }
         }
 
-        public bool HasRoom => _stacks ? (_slots < _size || HasPartialStack()) : _items < _size;
+        public bool HasRoom => _stacks && !(Stacks.UninstallMode && _items >= _size) ? (_slots < _size || HasPartialStack()) : _items < _size;
 
         /// <summary>Se o item cabe, reserva o espaço e devolve true.</summary>
         public bool TryReserve(WorldObject wo)
@@ -353,6 +381,7 @@ namespace WardensLogistics.Pilhas
                 _items++;
                 return true;
             }
+            if (Stacks.UninstallMode && _items >= _size) return false;
             string key = Stacks.Key(wo);
             _counts.TryGetValue(key, out int n);
             if (n % _stackSize == 0 && _slots >= _size) return false;

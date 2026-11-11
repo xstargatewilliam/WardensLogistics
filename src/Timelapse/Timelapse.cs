@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using BepInEx;
@@ -10,24 +11,35 @@ using Text = WardensLogistics.Core.Text;
 namespace WardensLogistics.Timelapse
 {
     /// <summary>
-    /// Timelapse da terraformação. Ctrl+T grava o ponto de vista atual (posição, direção e
-    /// campo de visão da câmera). A cada intervalo de jogo, uma câmera invisível fotografa
-    /// esse ponto e salva um PNG em "Timelapse/&lt;save&gt;/&lt;planeta&gt;/" na pasta do jogo,
-    /// numerado e com o índice de terraformação no nome. Juntando as fotos (qualquer editor
-    /// de vídeo ou o ffmpeg), o planeta ganha vida em segundos.
-    /// A foto não mostra a interface. Partes do mapa muito longe do jogador podem estar
-    /// descarregadas pelo jogo, então escolha um ponto perto da base.
+    /// Timelapse da terraformação. Ctrl+T grava o ponto de vista atual como uma câmera
+    /// (até 4; Ctrl+Shift+T remove a última). A cada intervalo de jogo, e também a cada
+    /// etapa de terraformação alcançada, uma câmera invisível fotografa cada ponto e salva
+    /// um PNG em "Timelapse/&lt;save&gt;/&lt;planeta&gt;/" na pasta do jogo (câmera 1 na raiz,
+    /// as outras em cam2, cam3...), numerado e com o índice de terraformação no nome.
+    /// Juntando as fotos (qualquer editor de vídeo ou o ffmpeg), o planeta ganha vida em segundos.
+    /// A foto não mostra a interface nem o jogador. Partes do mapa muito longe do jogador
+    /// podem estar descarregadas pelo jogo, então escolha pontos perto da base.
     /// </summary>
     internal sealed class Timelapse : MonoBehaviour
     {
-        private struct Spot { public Vector3 Position; public Quaternion Rotation; public float Fov; }
+        private const int MaxCameras = 4;
+
+        private sealed class Spot
+        {
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public float Fov;
+            public string Folder;
+            public int Index;
+        }
 
         private static Timelapse _instance;
-        private Spot? _spot;
-        private string _folder;
+        private readonly List<Spot> _spots = new List<Spot>();
+        private string _root;
         private string _loadedFor;
         private float _nextShot = float.PositiveInfinity;
-        private int _index;
+        private float _nextMilestoneCheck;
+        private int _stagesReached = -1;
         private Camera _camera;
         private RenderTexture _rt;
 
@@ -39,18 +51,37 @@ namespace WardensLogistics.Timelapse
             _instance = go.AddComponent<Timelapse>();
         }
 
-        public static bool HasSpot => _instance != null && _instance._spot.HasValue;
+        public static int CameraCount => _instance != null ? _instance._spots.Count : 0;
 
-        /// <summary>Ctrl+T: grava o ponto de vista atual e tira a primeira foto.</summary>
-        public static void SetSpotHere()
+        /// <summary>Ctrl+T: grava o ponto de vista atual como mais uma câmera e tira a primeira foto.</summary>
+        public static void AddCameraHere()
         {
             if (_instance == null || !Plugin.TimelapseEnabled.Value) return;
             var cam = Draw.PlayerCamera();
-            if (cam == null || !_instance.EnsureFolder()) return;
-            _instance._spot = new Spot { Position = cam.transform.position, Rotation = cam.transform.rotation, Fov = cam.fieldOfView };
-            _instance.SaveSpot();
-            _instance._nextShot = Time.time + 1f; // primeira foto logo em seguida
-            Game.Notify(Text.Get("tl.set", Plugin.TimelapseMinutes.Value));
+            if (cam == null || !_instance.EnsureRoot()) return;
+            if (_instance._spots.Count >= MaxCameras)
+            {
+                Game.Notify(Text.Get("tl.max", MaxCameras), null, 4f);
+                return;
+            }
+            var spot = new Spot { Position = cam.transform.position, Rotation = cam.transform.rotation, Fov = cam.fieldOfView };
+            if (!_instance.Attach(spot, _instance._spots.Count)) return;
+            _instance._spots.Add(spot);
+            _instance.SaveSpot(spot);
+            try { _instance.Shoot(spot, ""); }
+            catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
+            Game.Notify(Text.Get("tl.added", _instance._spots.Count, Plugin.TimelapseMinutes.Value), null, 4f);
+        }
+
+        /// <summary>Ctrl+Shift+T: remove a última câmera (as fotos já tiradas ficam).</summary>
+        public static void RemoveLastCamera()
+        {
+            if (_instance == null || _instance._spots.Count == 0) return;
+            var spot = _instance._spots[_instance._spots.Count - 1];
+            _instance._spots.RemoveAt(_instance._spots.Count - 1);
+            try { File.Delete(Path.Combine(spot.Folder, "camera.txt")); }
+            catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
+            Game.Notify(Text.Get("tl.removed", _instance._spots.Count), null, 4f);
         }
 
         private void Update()
@@ -63,22 +94,52 @@ namespace WardensLogistics.Timelapse
             if (key != _loadedFor)
             {
                 _loadedFor = key;
-                _spot = null;
-                _folder = null;
-                _index = 0;
-                if (EnsureFolder()) LoadSpot();
+                _spots.Clear();
+                _root = null;
+                _stagesReached = -1;
+                if (EnsureRoot()) LoadSpots();
                 _nextShot = Time.time + Interval;
             }
+            if (_spots.Count == 0) return;
 
-            if (!_spot.HasValue || Time.time < _nextShot) return;
+            string suffix = null;
+            if (Time.time >= _nextShot) suffix = "";
+            else if (Plugin.TimelapseMilestones.Value && Time.unscaledTime >= _nextMilestoneCheck)
+            {
+                _nextMilestoneCheck = Time.unscaledTime + 5f;
+                int reached = StagesReached();
+                if (_stagesReached >= 0 && reached > _stagesReached) suffix = "_marco";
+                if (reached >= 0) _stagesReached = reached;
+            }
+            if (suffix == null) return;
+
             _nextShot = Time.time + Interval;
-            try { Shoot(); }
-            catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
+            foreach (var spot in _spots)
+            {
+                try { Shoot(spot, suffix); }
+                catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
+            }
         }
 
         private static float Interval => Mathf.Max(0.5f, Plugin.TimelapseMinutes.Value) * 60f;
 
-        private void Shoot()
+        /// <summary>Quantas etapas de terraformação (de todas as medidas) o planeta já alcançou; -1 se ainda não dá para saber.</summary>
+        private static int StagesReached()
+        {
+            var handler = Managers.GetManager<WorldUnitsHandler>();
+            var planet = Managers.GetManager<PlanetLoader>()?.GetCurrentPlanetData();
+            if (handler == null || planet == null || !handler.AreUnitsInited()) return -1;
+            int reached = 0;
+            foreach (var s in planet.GetPlanetTerraformationStages())
+            {
+                if (s == null) continue;
+                var unit = handler.GetUnit(s.GetWorldUnitType());
+                if (unit != null && unit.GetValue() >= s.GetStageStartValue()) reached++;
+            }
+            return reached;
+        }
+
+        private void Shoot(Spot spot, string suffix)
         {
             var source = Draw.PlayerCamera();
             if (source == null) return;
@@ -99,7 +160,6 @@ namespace WardensLogistics.Timelapse
             }
             _camera.CopyFrom(source);
             _camera.enabled = false;
-            var spot = _spot.Value;
             _camera.transform.SetPositionAndRotation(spot.Position, spot.Rotation);
             _camera.fieldOfView = spot.Fov;
             _camera.aspect = (float)w / h;
@@ -109,7 +169,7 @@ namespace WardensLogistics.Timelapse
             CopyPipelineSettings(source, _camera);
 
             // Esconde o jogador (mãos e ferramenta) só durante a foto.
-            var hidden = new System.Collections.Generic.List<Renderer>();
+            var hidden = new List<Renderer>();
             var player = Game.Player;
             if (player != null)
                 foreach (var r in player.GetComponentsInChildren<Renderer>())
@@ -127,11 +187,10 @@ namespace WardensLogistics.Timelapse
 
             byte[] png = tex.EncodeToPNG();
             Destroy(tex);
-            string ti = TerraIndex();
-            _index++;
-            string file = Path.Combine(_folder, $"{_index:00000}_{ti}.png");
+            spot.Index++;
+            string file = Path.Combine(spot.Folder, $"{spot.Index:00000}_{TerraIndex()}{suffix}.png");
             File.WriteAllBytes(file, png);
-            if (_index == 1) Game.Notify(Text.Get("tl.first", _folder));
+            if (spot.Index == 1) Game.Notify(Text.Get("tl.first", spot.Folder));
             if (Plugin.DebugLog.Value) Plugin.Log.LogInfo("[Timelapse] " + file);
         }
 
@@ -166,9 +225,7 @@ namespace WardensLogistics.Timelapse
         {
             var unit = Managers.GetManager<WorldUnitsHandler>()?.GetUnit(DataConfig.WorldUnitType.Terraformation);
             if (unit == null) return "Ti";
-            string s = unit.GetValueString();
-            foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
-            return s.Replace(' ', '_');
+            return Safe(unit.GetValueString()).Replace(' ', '_');
         }
 
         private static string SaveKey()
@@ -184,54 +241,79 @@ namespace WardensLogistics.Timelapse
             return s;
         }
 
-        private bool EnsureFolder()
+        private bool EnsureRoot()
         {
-            if (_folder != null) return true;
+            if (_root != null) return true;
             try
             {
                 var parts = SaveKey().Split('|');
-                _folder = Path.Combine(Paths.GameRootPath, "Timelapse", parts[0], parts[1]);
-                Directory.CreateDirectory(_folder);
-                _index = Directory.GetFiles(_folder, "*.png").Length;
+                _root = Path.Combine(Paths.GameRootPath, "Timelapse", parts[0], parts[1]);
+                Directory.CreateDirectory(_root);
                 return true;
             }
             catch (Exception e)
             {
                 Plugin.Log.LogWarning("[Timelapse] " + e.Message);
-                _folder = null;
+                _root = null;
                 return false;
             }
         }
 
-        private string SpotFile => Path.Combine(_folder, "camera.txt");
+        /// <summary>Pasta da câmera: a primeira na raiz (como nas versões anteriores), as outras em cam2, cam3...</summary>
+        private string FolderOf(int index) => index == 0 ? _root : Path.Combine(_root, "cam" + (index + 1));
 
-        private void SaveSpot()
+        private bool Attach(Spot spot, int index)
         {
-            var s = _spot.Value;
+            try
+            {
+                spot.Folder = FolderOf(index);
+                Directory.CreateDirectory(spot.Folder);
+                spot.Index = Directory.GetFiles(spot.Folder, "*.png").Length;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[Timelapse] " + e.Message);
+                return false;
+            }
+        }
+
+        private void SaveSpot(Spot s)
+        {
             var ci = CultureInfo.InvariantCulture;
-            File.WriteAllText(SpotFile, string.Join(";",
+            File.WriteAllText(Path.Combine(s.Folder, "camera.txt"), string.Join(";",
                 s.Position.x.ToString(ci), s.Position.y.ToString(ci), s.Position.z.ToString(ci),
                 s.Rotation.x.ToString(ci), s.Rotation.y.ToString(ci), s.Rotation.z.ToString(ci), s.Rotation.w.ToString(ci),
                 s.Fov.ToString(ci)));
         }
 
-        private void LoadSpot()
+        private void LoadSpots()
         {
-            try
+            for (int i = 0; i < MaxCameras; i++)
             {
-                if (!File.Exists(SpotFile)) return;
-                var p = File.ReadAllText(SpotFile).Trim().Split(';');
-                if (p.Length < 8) return;
-                var ci = CultureInfo.InvariantCulture;
-                float F(int i) => float.Parse(p[i], ci);
-                _spot = new Spot
+                try
                 {
-                    Position = new Vector3(F(0), F(1), F(2)),
-                    Rotation = new Quaternion(F(3), F(4), F(5), F(6)),
-                    Fov = F(7),
-                };
+                    string file = Path.Combine(FolderOf(i), "camera.txt");
+                    if (!File.Exists(file)) break; // câmeras são contíguas: 1, 2, 3...
+                    var p = File.ReadAllText(file).Trim().Split(';');
+                    if (p.Length < 8) break;
+                    var ci = CultureInfo.InvariantCulture;
+                    float F(int k) => float.Parse(p[k], ci);
+                    var spot = new Spot
+                    {
+                        Position = new Vector3(F(0), F(1), F(2)),
+                        Rotation = new Quaternion(F(3), F(4), F(5), F(6)),
+                        Fov = F(7),
+                    };
+                    if (!Attach(spot, i)) break;
+                    _spots.Add(spot);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning("[Timelapse] camera.txt: " + e.Message);
+                    break;
+                }
             }
-            catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] camera.txt: " + e.Message); }
         }
     }
 }

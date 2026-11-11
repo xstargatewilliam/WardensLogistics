@@ -13,7 +13,7 @@ aplicada à sua base.
 
 Página no Nexus: https://www.nexusmods.com/planetcrafter/mods/269
 
-## Estado (0.10.0)
+## Estado (0.11.0)
 
 | Módulo | Situação |
 |---|---|
@@ -26,6 +26,7 @@ Página no Nexus: https://www.nexusmods.com/planetcrafter/mods/269
 | Pilhas fases 2 a 4: máquinas, drones, foguetes | 🧪 a testar |
 | Etiquetar automático · buffer · copiar logística | 🧪 a testar |
 | Rotas dos drones · produção por minuto · assistente de terraformação · timelapse | 🧪 a testar |
+| 0.11.0: dividir pilhas · desinstalação segura · checagem multiplayer · aba Ajustes · buffer por lista · drone devolve item · aba Estoque · alertas · planejador · timelapse por marco · mirar no baú | 🧪 a testar |
 
 ## Rodadas até a 1.0 (A a G implementadas; falta testar)
 

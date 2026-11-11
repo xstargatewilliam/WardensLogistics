@@ -72,6 +72,7 @@ namespace WardensLogistics.Core
                 _save = save;
                 _announce = false;
                 _floor = LoadFloor();
+                Armazem.Buffer.OnWorldLoaded(save);
             }
             try { Evaluate(); }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Progress] " + e.Message); }

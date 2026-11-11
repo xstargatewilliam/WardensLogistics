@@ -108,10 +108,13 @@ namespace WardensLogistics.Core
                     if (Pilhas.Stacks.Enabled)
                     {
                         parts.Add(Key(Text.Get("legend.click"), "legend.move_stack"));
+                        parts.Add(Key("Alt+" + Text.Get("legend.click"), "legend.move_half"));
+                        parts.Add(Key("Ctrl+" + Text.Get("legend.click"), "legend.move_one"));
                         parts.Add(Key("Shift+" + Text.Get("legend.click"), "legend.move_all"));
                     }
                     if (find != null) parts.Add(Key(find, "legend.where"));
-                    if (logistics && Plugin.BufferEnabled.Value) parts.Add(Key(Plugin.BufferKey.Value.ToString(), "legend.buffer"));
+                    if (logistics && Plugin.BufferEnabled.Value)
+                        parts.Add(Key(Plugin.BufferKey.Value.ToString(), Armazem.ContainerTools.OpenIsBuffer() ? "legend.buffer_on" : "legend.buffer"));
                     if (logistics) parts.Add(Key("Ctrl+" + Plugin.CopyKey.Value + "/" + Plugin.PasteKey.Value, "legend.copy_logistics"));
                     break;
                 case DataConfig.UiType.Equipment:

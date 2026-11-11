@@ -37,7 +37,7 @@ namespace WardensLogistics
 
             if (Logistica.XRayWindow.IsOpen)
             {
-                if (xrayPressed) Logistica.XRayWindow.Close();
+                if (xrayPressed && !Logistica.XRayWindow.IsCapturingKey) Logistica.XRayWindow.Close();
                 return;
             }
             if (xrayPressed && ctrl && !windows.GetHasUiOpen())
@@ -79,7 +79,11 @@ namespace WardensLogistics
             }
 
             if (ctrl && Plugin.TimelapseEnabled.Value && Pressed(keyboard, Plugin.TimelapseKey.Value))
-                Timelapse.Timelapse.SetSpotHere();
+            {
+                bool shift = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+                if (shift) Timelapse.Timelapse.RemoveLastCamera();
+                else Timelapse.Timelapse.AddCameraHere();
+            }
 
             if (Pressed(keyboard, Plugin.PullToggleKey.Value))
                 PullFromContainers.Toggle();

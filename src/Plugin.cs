@@ -19,9 +19,16 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.10.1";
+        public const string Version = "0.11.0";
 
         internal static ManualLogSource Log;
+        internal static Plugin Instance;
+
+        internal static ConfigEntry<bool> UninstallMode;
+        internal static ConfigEntry<bool> DroneRescue;
+        internal static ConfigEntry<bool> AlertsEnabled;
+        internal static ConfigEntry<bool> AimInfoEnabled;
+        internal static ConfigEntry<bool> TimelapseMilestones;
 
         // Geral
         internal static ConfigEntry<string> Language;
@@ -79,6 +86,7 @@ namespace WardensLogistics
         private void Awake()
         {
             Log = Logger;
+            Instance = this;
 
             Language = Config.Bind("1. General", "Language", "auto",
                 "Idioma dos textos do mod. 'auto' segue o idioma do jogo. Outros: portuguese, english, spanish, french, german... " +
@@ -91,6 +99,12 @@ namespace WardensLogistics
             ShowKeyHints = Config.Bind("1. General", "ShowKeyHints", true,
                 "Mostrar os atalhos do mod no canto inferior direito, acima da versão do jogo.\n" +
                 "Show the mod's shortcuts in the bottom-right corner, above the game version.");
+            UninstallMode = Config.Bind("1. General", "UninstallMode", false,
+                "Modo desinstalação: nada novo entra em inventários que já passaram da capacidade original do jogo. Ligue, esvazie o excesso (lista em Ctrl+N > Ajustes) e só então remova o mod.\n" +
+                "Uninstall mode: nothing new enters inventories already above the game's original capacity. Turn it on, empty the excess (list in Ctrl+N > Settings), then remove the mod.");
+            AlertsEnabled = Config.Bind("1. General", "Alerts", true,
+                "Avisar na tela quando a energia fica insuficiente, quando máquinas param por inventário cheio e quando a logística de drones trava.\n" +
+                "On-screen warnings when energy runs short, machines stop because their inventory is full, or drone logistics get stuck.");
             ProgressionEnabled = Config.Bind("1. General", "Progression", true,
                 "Liberar as funções aos poucos, conforme o jogo avança: construir puxando dos baús após o primeiro baú; " +
                 "pilhas crescendo com a terraformação (10% → 40% → 100% do StackSize); Raio-x, rotas, produção, buffer e copiar logística " +
@@ -182,7 +196,7 @@ namespace WardensLogistics
             XRayKey = Config.Bind("6. Logistics X-Ray", "Key", Key.N,
                 "Tecla que abre e fecha o painel do Raio-x. Ctrl + esta tecla abre a janela detalhada.\n" +
                 "Key that opens and closes the X-Ray panel. Ctrl + this key opens the detailed window.");
-TimelapseEnabled = Config.Bind("9. Timelapse", "Enabled", true,
+            TimelapseEnabled = Config.Bind("9. Timelapse", "Enabled", true,
                 "Fotografar a evolução do planeta de um ponto fixo, a cada intervalo de jogo.\n" +
                 "Photograph the planet's evolution from a fixed spot at every game-time interval.");
             TimelapseKey = Config.Bind("9. Timelapse", "SetSpotKey", Key.T,
@@ -192,7 +206,15 @@ TimelapseEnabled = Config.Bind("9. Timelapse", "Enabled", true,
                 "Minutos de jogo entre uma foto e outra.\nGame minutes between photos.");
             TimelapseWidth = Config.Bind("9. Timelapse", "Width", 1920, "Largura da foto.\nPhoto width.");
             TimelapseHeight = Config.Bind("9. Timelapse", "Height", 1080, "Altura da foto.\nPhoto height.");
-                        XRayRoutes = Config.Bind("6. Logistics X-Ray", "ShowDroneRoutes", true,
+            DroneRescue = Config.Bind("6. Logistics X-Ray", "DronesReturnItems", true,
+                "Quando um drone não acha onde entregar, devolve o item a um baú em vez de destruí-lo (o jogo original destrói).\n" +
+                "When a drone finds nowhere to deliver, it returns the item to a container instead of destroying it (the base game destroys it).");
+            AimInfoEnabled = Config.Bind("8. Container Tools", "AimInfo", true,
+                "Ao mirar num baú, mostrar o conteúdo, o que ele pede e oferece, a prioridade e se é buffer.\n" +
+                "When aiming at a container, show its contents, what it demands and supplies, its priority and whether it is a buffer.");
+            TimelapseMilestones = Config.Bind("9. Timelapse", "PhotoOnMilestones", true,
+                "Tirar também uma foto a cada etapa de terraformação alcançada.\nAlso take a photo at every terraformation stage reached.");
+            XRayRoutes = Config.Bind("6. Logistics X-Ray", "ShowDroneRoutes", true,
                 "Com o Raio-x ligado, desenhar as rotas das entregas (azul: indo buscar, verde: levando, cinza: esperando drone).\n" +
                 "With the X-Ray on, draw delivery routes (blue: going to pick up, green: carrying, gray: waiting for a drone).");
 
@@ -205,6 +227,9 @@ TimelapseEnabled = Config.Bind("9. Timelapse", "Enabled", true,
             KeyHints.Create();
             Timelapse.Timelapse.Create();
             Core.Progress.Create();
+            Core.Net.Create();
+            Logistica.Alerts.Create();
+            Armazem.AimInfo.Create();
             Log.LogInfo($"{Name} {Version} loaded.");
         }
 

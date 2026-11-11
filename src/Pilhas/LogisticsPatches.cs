@@ -18,6 +18,8 @@ namespace WardensLogistics.Pilhas
     {
         [ThreadStatic] private static int _scope;
         [ThreadStatic] private static string _droneItemKey;
+        [ThreadStatic] private static Drone _rescueDrone;
+        [ThreadStatic] private static WorldObject _rescueItem;
 
         /// <summary>Dentro da conta da logística.</summary>
         public static bool InScope => _scope > 0;
@@ -90,9 +92,86 @@ namespace WardensLogistics.Pilhas
             {
                 var items = drone != null && drone.GetDroneInventory() != null ? drone.GetDroneInventory().GetInsideWorldObjects() : null;
                 _droneItemKey = items != null && items.Count > 0 && items[0] != null ? Stacks.Key(items[0]) : null;
+                _rescueDrone = drone;
+                _rescueItem = items != null && items.Count > 0 ? items[0] : null;
             }
 
-            private static void Finalizer() => _droneItemKey = null;
+            private static void Finalizer() { _droneItemKey = null; _rescueDrone = null; _rescueItem = null; }
+        }
+
+        /// <summary>
+        /// Quando o drone não acha nenhum baú de pedido, o jogo destrói o item que ele
+        /// carrega. Antes disso, tentamos devolver: primeiro a um baú que oferece esse item,
+        /// depois a qualquer baú do jogador que já tenha esse item ou tenha espaço. Só se
+        /// nada disso existir o item é destruído, como no jogo original.
+        /// </summary>
+        [HarmonyPatch(typeof(WorldObjectsHandler), nameof(WorldObjectsHandler.DestroyWorldObject), new[] { typeof(WorldObject), typeof(bool) })]
+        private static class DroneRescuePatch
+        {
+            private static bool Prefix(WorldObject worldObject)
+            {
+                if (_rescueItem == null || worldObject != _rescueItem || _rescueDrone == null) return true;
+                if (!Plugin.DroneRescue.Value) return true;
+                var drone = _rescueDrone;
+                var item = _rescueItem;
+                _rescueItem = null; // uma tentativa só
+                try
+                {
+                    var target = FindReturnPlace(drone, item);
+                    if (target == null) return true;
+                    InventoriesHandler.Instance.TransferItem(drone.GetDroneInventory(), target, item);
+                    if (Plugin.DebugLog.Value) Plugin.Log.LogInfo($"[Drone] Returned {item.GetGroup()?.GetId()} to inventory {target.GetId()} instead of destroying it.");
+                    return false;
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning("[Drone] rescue: " + e.Message);
+                    return true;
+                }
+            }
+
+            private static Inventory FindReturnPlace(Drone drone, WorldObject item)
+            {
+                var group = item.GetGroup();
+                var manager = Managers.GetManager<LogisticManager>();
+                if (group == null || manager == null) return null;
+                int planet = drone.GetDronePlanetHash();
+                string key = Stacks.Key(item);
+
+                // 1. Um baú que oferece este item.
+                foreach (var inv in SupplyList(manager))
+                {
+                    var e = inv?.GetLogisticEntity();
+                    if (e == null || e.GetPlanetHash() != planet || !e.GetSupplyGroups().Contains(group)) continue;
+                    if (Fits(inv, item, key)) return inv;
+                }
+                // 2. Qualquer baú do jogador (no planeta carregado) que já tenha o item; depois, um com espaço.
+                var loader = Managers.GetManager<PlanetLoader>();
+                if (loader?.GetCurrentPlanetData() == null || loader.GetCurrentPlanetData().GetPlanetHash() != planet) return null;
+                Inventory withRoom = null;
+                foreach (var c in Core.ContainerIndex.All())
+                {
+                    var inv = c.Inventory;
+                    if (inv == null || !Fits(inv, item, key)) continue;
+                    foreach (var wo in inv.GetInsideWorldObjects())
+                        if (wo != null && wo.GetGroup() == group) return inv;
+                    if (withRoom == null) withRoom = inv;
+                }
+                return withRoom;
+            }
+
+            private static readonly AccessTools.FieldRef<Inventory, int> RealSize =
+                AccessTools.FieldRefAccess<Inventory, int>("_inventorySize");
+
+            private static bool Fits(Inventory inv, WorldObject item, string key)
+            {
+                if (!inv.GetIsAuthorized(item)) return false;
+                var items = inv.GetInsideWorldObjects();
+                int size = RealSize(inv); // o tamanho real, não o "virtual" da conta da logística
+                if (items.Count < size) return true;
+                if (!Stacks.CanStack(inv) || Stacks.UninstallMode) return false;
+                return Stacks.SlotsUsed(items, key) <= size;
+            }
         }
     }
 }

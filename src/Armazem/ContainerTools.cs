@@ -11,7 +11,7 @@ namespace WardensLogistics.Armazem
     /// - Etiquetar automaticamente: ao fechar um baú sem nome que só tem um tipo de item,
     ///   ele recebe o nome desse item (pelo componente de texto do jogo, que sincroniza).
     /// - Copiar e colar a configuração de logística (pedido, oferta, prioridade).
-    /// - Ligar e desligar o modo buffer (marca "[Buffer]" no nome; ver Buffer.cs).
+    /// - Ligar e desligar o modo buffer (ver Buffer.cs).
     /// </summary>
     internal static class ContainerTools
     {
@@ -115,14 +115,26 @@ namespace WardensLogistics.Armazem
             var inv = OpenContainer(out var window);
             if (inv == null || ContainerIndex.Find(inv) == null) return;
             var text = OpenText();
-            if (text == null) return;
-            string name = text.GetText() ?? "";
-            bool on = Buffer.HasTag(name);
-            name = on ? Buffer.StripTag(name) : (BufferTag + " " + name).Trim();
-            text.SetText(name);
-            window.SetContainerName(name);
-            ContainerIndex.Invalidate();
+            string name = text != null ? text.GetText() ?? "" : "";
+            bool legacy = Buffer.HasTag(name);
+            bool on = Buffer.IsMarked(inv.GetId()) || legacy;
+            if (legacy && text != null)
+            {
+                // Marca da versão antiga: sai do nome; a partir de agora vale a lista.
+                name = Buffer.StripTag(name);
+                text.SetText(name);
+                window.SetContainerName(name);
+                ContainerIndex.Invalidate();
+            }
+            Buffer.Set(inv.GetId(), !on);
             Game.Notify(Text.Get(on ? "tools.buffer_off" : "tools.buffer_on"));
+        }
+
+        /// <summary>O baú aberto é buffer? (para a legenda de atalhos)</summary>
+        public static bool OpenIsBuffer()
+        {
+            var inv = OpenContainer(out _);
+            return inv != null && Buffer.IsMarked(inv.GetId());
         }
     }
 }

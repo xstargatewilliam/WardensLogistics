@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using HarmonyLib;
 using SpaceCraft;
 using UnityEngine;
@@ -7,18 +8,24 @@ using WardensLogistics.Pilhas;
 namespace WardensLogistics.Armazem
 {
     /// <summary>
-    /// Baú buffer: um baú com "[Buffer]" no nome pede os itens configurados como pedido e,
-    /// ao mesmo tempo, oferece esses mesmos itens a quem pede. O jogo não deixa um item
-    /// ser pedido e oferecido pelo mesmo baú, então a oferta extra só existe enquanto o
-    /// gerente de logística faz a conta. Um buffer nunca enche outro buffer (sem pingue-pongue).
-    /// Use prioridade baixa no buffer para que os baús de pedido "de verdade" sejam
-    /// atendidos primeiro. Roda no servidor (quem hospeda), como a logística do jogo.
+    /// Baú buffer: pede os itens configurados como pedido e, ao mesmo tempo, oferece esses
+    /// mesmos itens a quem pede. O jogo não deixa um item ser pedido e oferecido pelo mesmo
+    /// baú, então a oferta extra só existe enquanto o gerente de logística faz a conta. Um
+    /// buffer nunca enche outro buffer (sem pingue-pongue). Use prioridade baixa no buffer
+    /// para que os baús de pedido "de verdade" sejam atendidos primeiro.
+    ///
+    /// A marca de buffer fica numa lista à parte (não no nome do baú): guardada num arquivo
+    /// por save em quem hospeda, e enviada aos convidados. Baús marcados pela versão antiga,
+    /// com "[Buffer]" no nome, entram na lista sozinhos.
     /// </summary>
     internal static class Buffer
     {
         private static readonly Dictionary<LogisticEntity, HashSet<Group>> Union = new Dictionary<LogisticEntity, HashSet<Group>>();
         private static int _unionFrame = -1;
         private static float _lastSync;
+
+        private static readonly HashSet<int> Marked = new HashSet<int>();
+        private static string _save;
 
         public static bool Enabled => Plugin.BufferEnabled.Value && Core.Progress.Unlocked(Core.Progress.Feature.Logistics);
 
@@ -31,14 +38,72 @@ namespace WardensLogistics.Armazem
             return i < 0 ? name : (name.Remove(i, ContainerTools.BufferTag.Length)).Trim();
         }
 
+        /// <summary>O baú está marcado como buffer (independe de a função estar liberada).</summary>
+        public static bool IsMarked(int inventoryId) => Marked.Contains(inventoryId);
+
         public static bool IsBuffer(LogisticEntity entity)
         {
             if (!Enabled || entity == null || !entity.HasDemandGroups()) return false;
             var wo = entity.GetWorldObject();
-            return wo != null && HasTag(wo.GetText());
+            if (wo == null) return false;
+            if (Marked.Contains(wo.GetLinkedInventoryId())) return true;
+            if (HasTag(wo.GetText())) { Set(wo.GetLinkedInventoryId(), true); return true; } // marca antiga, pelo nome
+            return false;
         }
 
         public static bool IsBuffer(Inventory inventory) => inventory != null && IsBuffer(inventory.GetLogisticEntity());
+
+        /// <summary>Marca ou desmarca. Convidado: pede ao anfitrião (e já mostra o resultado esperado).</summary>
+        public static void Set(int inventoryId, bool on)
+        {
+            if (inventoryId <= 0) return;
+            bool changed = on ? Marked.Add(inventoryId) : Marked.Remove(inventoryId);
+            if (!Core.Net.IsAuthority) { Core.Net.RequestBuffer(inventoryId, on); return; }
+            if (!changed) return;
+            Save();
+            Core.Net.BroadcastBuffers(Serialize());
+        }
+
+        public static string Serialize() => string.Join(",", Marked);
+
+        public static void Deserialize(string list)
+        {
+            Marked.Clear();
+            foreach (var part in (list ?? "").Split(','))
+                if (int.TryParse(part.Trim(), out int id)) Marked.Add(id);
+        }
+
+        /// <summary>Chamado ao carregar um mundo: lê a lista do save (só quem hospeda guarda).</summary>
+        public static void OnWorldLoaded(string save)
+        {
+            _save = save;
+            if (!Core.Net.IsAuthority) return; // convidado: a lista vem do anfitrião
+            Marked.Clear();
+            try
+            {
+                var f = FilePath();
+                if (File.Exists(f)) Deserialize(File.ReadAllText(f));
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
+        }
+
+        private static string FilePath()
+        {
+            string safe = _save ?? "save";
+            foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
+            return Path.Combine(BepInEx.Paths.ConfigPath, "WardensLogistics", "buffers", safe + ".txt");
+        }
+
+        private static void Save()
+        {
+            try
+            {
+                var f = FilePath();
+                Directory.CreateDirectory(Path.GetDirectoryName(f));
+                File.WriteAllText(f, Serialize());
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
+        }
 
         /// <summary>Durante a conta da logística, o buffer também oferece o que pede.</summary>
         [HarmonyPatch(typeof(LogisticEntity), nameof(LogisticEntity.GetSupplyGroups))]

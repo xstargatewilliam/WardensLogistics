@@ -15,6 +15,7 @@ namespace WardensLogistics.Pilhas
     ///   Entregamos um item representante por pilha e depois escrevemos a quantidade no canto
     ///   de cada espaço. O resto do desenho (ícones, cadeado, logística) é o do próprio jogo.
     /// - Clicar numa pilha move a pilha inteira para o outro lado da janela.
+    ///   Ctrl+clique move um item só; Alt+clique move metade da pilha.
     ///   Com a tecla de acessibilidade (Shift), continua movendo todos daquele tipo, como no jogo.
     /// </summary>
     internal static class StackDisplay
@@ -102,13 +103,20 @@ namespace WardensLogistics.Pilhas
                 var other = window != null ? window.GetOtherInventory(inventoryClicked) : null;
                 if (other == null) return true;
 
+                var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                bool one = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+                bool half = keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed);
+                if (one) return true; // Ctrl: um item só, pelo clique normal do jogo
+
                 var stack = Stacks.StackOf(inventoryClicked, itemClicked);
                 if (stack.Count <= 1) return true; // item avulso: clique normal do jogo
                 if (Trace.PendingServerReplies > 0) return false; // mesma trava do jogo: espera a operação anterior
 
+                int limit = half ? (stack.Count + 1) / 2 : stack.Count;
                 var room = new CapacityPlanner(other);
-                foreach (var wo in stack)
+                for (int i = 0; i < limit; i++)
                 {
+                    var wo = stack[i];
                     if (!other.GetIsAuthorized(wo) || !room.TryReserve(wo)) break;
                     __instance.TransferItem(inventoryClicked, other, wo);
                 }

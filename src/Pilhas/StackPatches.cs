@@ -45,6 +45,7 @@ namespace WardensLogistics.Pilhas
 
                 int count = ____worldObjectsInInventory.Count;
                 if (count < ____inventorySize) { __result = false; return false; }               // cabe até sem pilhas
+                if (Stacks.UninstallMode) { __result = true; return false; }                     // modo desinstalação: regra original
                 if (count >= (long)____inventorySize * Stacks.StackSize) { __result = true; return false; } // todas as pilhas cheias
 
                 // Com um item específico: cheio se ele abriria uma pilha além dos espaços.

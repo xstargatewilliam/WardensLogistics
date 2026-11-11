@@ -1,5 +1,18 @@
 # Histórico de versões
 
+## 0.11.0
+- **Dividir pilhas:** na janela de baú, Alt+clique move metade da pilha e Ctrl+clique move um item só (clique continua movendo a pilha inteira; Shift, tudo do tipo).
+- **Desinstalação segura:** em Ctrl+N > Ajustes, uma seção lista os baús, a mochila e as máquinas acima da capacidade original do jogo, com botão para marcar os baús no mundo. O "modo desinstalação" (`UninstallMode`) impede que entrem itens novos nesses inventários enquanto você esvazia.
+- **Checagem no multiplayer:** os jogadores com o mod se apresentam ao anfitrião. O anfitrião é avisado se alguém entrou sem o mod ou com outra versão; o convidado é avisado se o anfitrião não tem o mod. Os convidados passam a usar o tamanho de pilha do anfitrião.
+- **Aba Ajustes na Central Warden:** todas as opções do arquivo de configuração editáveis dentro do jogo (ligar/desligar, números, teclas de atalho).
+- **Buffer sem depender do nome:** a marca de buffer fica numa lista por save (em quem hospeda, enviada aos convidados), então renomear o baú não desfaz o buffer. Baús antigos com "[Buffer]" no nome entram na lista sozinhos. A legenda mostra "buffer (ligado)" e o painel de mira mostra o selo BUFFER.
+- **Drone sem destino devolve o item:** quando um drone não acha onde entregar, o item volta para um baú que o oferece (ou outro baú com espaço) em vez de ser destruído. Opção `DronesReturnItems`.
+- **Aba Estoque na Central Warden:** tudo que a base guarda somado por item, em quantos baús, o baú mais perto, e um botão "Marcar" que mostra os baús no mundo. Liberada desde o início.
+- **Alertas:** aviso na tela quando a energia fica negativa, quando máquinas param por inventário cheio e quando surge um problema crítico na logística. Opção `Alerts`.
+- **Planejador de terraformação:** escolha o prazo (30 min, 1 h, 3 h, 8 h) e veja quantas máquinas a mais cada medida precisa para o próximo desbloqueio chegar a tempo, e se a energia aguenta.
+- **Timelapse:** até 4 câmeras (Ctrl+T adiciona, Ctrl+Shift+T remove a última; câmeras extras salvam em `cam2`, `cam3`...) e foto extra a cada etapa de terraformação alcançada (`PhotoOnMilestones`).
+- **Mirar num baú:** sem abrir, um painel ao lado da mira mostra nome, ocupação, os itens mais numerosos, o que o baú pede e oferece, a prioridade e se é buffer. Opção `AimInfo`.
+
 ## 0.10.1
 - **Timelapse:** a foto usa o mesmo pós-processamento da câmera do jogo (cores iguais às da tela) e não mostra mais a mão e a ferramenta do jogador.
 - **Central Warden:** abas compactas à esquerda; tabela de terraformação com colunas reequilibradas (sem texto encavalado); no começo do jogo a sugestão lista tudo que dá a partida no planeta (ex.: Vegetubo, Aquecedor, Broca) em vez de só uma medida; o índice de terraformação mostra "soma das outras medidas".

@@ -16,9 +16,11 @@ namespace WardensLogistics.Logistica
     /// janela abrindo).
     ///
     /// Abas, na ordem em que o jogo libera cada assunto:
-    /// - Terraformação: medidas do planeta, próximo desbloqueio, tempo estimado e sugestão.
+    /// - Terraformação: medidas do planeta, próximo desbloqueio, tempo estimado, sugestão e planejador.
+    /// - Estoque: tudo que a base guarda, somado por item, com um botão para marcar no mundo.
     /// - Produção: itens criados pelas máquinas por minuto.
     /// - Drones (Raio-x): visão geral, problemas com "por quê" e "como resolver", itens na logística.
+    /// - Ajustes: todas as opções do mod, editáveis sem sair do jogo, e a desinstalação segura.
     /// </summary>
     internal static class XRayWindow
     {
@@ -41,7 +43,18 @@ namespace WardensLogistics.Logistica
         private static int _tab;
         private static readonly List<TextMeshProUGUI> TabLabels = new List<TextMeshProUGUI>();
         private static readonly List<Image> TabFrames = new List<Image>();
-        private static readonly string[] TabKeys = { "w.tab.terraform", "w.tab.production", "w.tab.drones" };
+        private static readonly string[] TabKeys = { "w.tab.terraform", "w.tab.stock", "w.tab.production", "w.tab.drones", "w.tab.settings" };
+        private const int TabTerraform = 0, TabStock = 1, TabProduction = 2, TabDrones = 3, TabSettings = 4;
+
+        private static float _planHours = 1f;
+        private static BepInEx.Configuration.ConfigEntry<UnityEngine.InputSystem.Key> _capturing;
+        private static int _captureEndFrame = -1;
+
+        /// <summary>Esperando o jogador apertar a tecla nova de um atalho (aba Ajustes).</summary>
+        public static bool IsCapturingKey => _capturing != null || _captureEndFrame == Time.frameCount;
+
+        private static bool TabLocked(int tab) =>
+            (tab == TabProduction || tab == TabDrones) && !Progress.Unlocked(Progress.Feature.Logistics);
 
         public static bool IsOpen => _open;
 
@@ -66,6 +79,7 @@ namespace WardensLogistics.Logistica
         {
             if (!_open) return;
             _open = false;
+            _capturing = null;
             if (_canvas != null) _canvas.SetActive(false);
             if (_unlockedCursor) CursorStateManager.SetLockCursorStatus(isLocked: true);
             _unlockedCursor = false;
@@ -74,7 +88,10 @@ namespace WardensLogistics.Logistica
         /// <summary>Chamado a cada quadro: atualiza o conteúdo a cada poucos segundos.</summary>
         public static void Tick()
         {
-            if (!_open || Time.unscaledTime < _nextRefresh) return;
+            if (!_open) return;
+            if (_capturing != null) { CaptureKey(); return; }
+            if (Time.unscaledTime < _nextRefresh) return;
+            if (_tab == TabSettings) { _nextRefresh = Time.unscaledTime + RefreshSeconds; return; } // nada muda sozinho aqui
             Rebuild(keepScroll: true);
         }
 
@@ -179,7 +196,7 @@ namespace WardensLogistics.Logistica
             for (int i = 0; i < TabLabels.Count; i++)
             {
                 bool on = i == _tab;
-                bool locked = i != 0 && !Progress.Unlocked(Progress.Feature.Logistics);
+                bool locked = TabLocked(i);
                 TabLabels[i].color = on ? Color.black : new Color(1f, 1f, 1f, locked ? 0.35f : 0.75f);
                 TabFrames[i].color = on ? new Color(1f, 1f, 1f, 0.92f) : new Color(1f, 1f, 1f, 0.04f);
             }
@@ -191,7 +208,7 @@ namespace WardensLogistics.Logistica
             float scrollPos = keepScroll && _scroll != null ? _scroll.verticalNormalizedPosition : 1f;
             PaintTabs();
 
-            if (_tab != 0 && !Progress.Unlocked(Progress.Feature.Logistics))
+            if (TabLocked(_tab))
             {
                 Ui.ClearChildren(_content);
                 Section(Text.Get(TabKeys[_tab]));
@@ -201,12 +218,14 @@ namespace WardensLogistics.Logistica
                 return;
             }
 
-            if (_tab != 2)
+            if (_tab != TabDrones)
             {
                 Ui.ClearChildren(_content);
                 try
                 {
-                    if (_tab == 0) TerraformTab();
+                    if (_tab == TabTerraform) TerraformTab();
+                    else if (_tab == TabStock) StockTab();
+                    else if (_tab == TabSettings) SettingsTab();
                     else ProductionTab();
                 }
                 catch (System.Exception ex) { Plugin.Log.LogWarning($"[Window] Tab {_tab} failed: {ex}"); }
@@ -278,6 +297,354 @@ namespace WardensLogistics.Logistica
                 TfRow(icon, row.Name, row.Value, row.Rate, next, eta, best, false);
             }
             Paragraph(_content, Text.Get("tf.note"), 14f, Muted);
+            Planner(r);
+        }
+
+        // Planejador: quantas máquinas a mais para o próximo desbloqueio chegar no prazo escolhido.
+        private static void Planner(Terraformacao.Terraform.Report r)
+        {
+            Section(Text.Get("plan.title"));
+            var pick = Ui.Row(_content, 8f);
+            Ui.Label(pick, Text.Get("plan.target"), 15f, Muted);
+            foreach (float h in new[] { 0.5f, 1f, 3f, 8f })
+            {
+                float hours = h;
+                SmallButton(pick, Terraformacao.Terraform.Duration(h * 3600), Mathf.Approximately(_planHours, h), () => { _planHours = hours; Rebuild(true); });
+            }
+
+            double target = _planHours * 3600.0;
+            float energyNeeded = 0f;
+            int lines = 0;
+            foreach (var row in r.Rows)
+            {
+                if (row.NextValue < 0 || row.BestBuilder == null || row.BestBuilderRate <= 0f) continue;
+                lines++;
+                string what = What(row);
+                if (row.Eta >= 0 && row.Eta <= target)
+                {
+                    Paragraph(_content, Text.Get("plan.on_time", row.Name, what, Terraformacao.Terraform.Duration(row.Eta)), 16f, Ok);
+                    continue;
+                }
+                double neededRate = (row.NextValue - row.Current) / target;
+                int extra = Mathf.Max(1, Mathf.CeilToInt((float)((neededRate - System.Math.Max(0f, row.PerSecond)) / row.BestBuilderRate)));
+                string now = row.Eta >= 0 ? Terraformacao.Terraform.Duration(row.Eta) : Text.Get("tf.stopped");
+                Paragraph(_content, Text.Get("plan.need", row.Name, extra, Readable.GetGroupName(row.BestBuilder), what, now), 16f, Color.white);
+                if (row.BestBuilder is GroupConstructible gc)
+                    energyNeeded += extra * Mathf.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
+            }
+            if (lines == 0) { Paragraph(_content, Text.Get("plan.nothing"), 15f, Muted); return; }
+
+            var energy = Managers.GetManager<WorldUnitsHandler>()?.GetUnit(DataConfig.WorldUnitType.Energy);
+            if (energy != null && energyNeeded > 0f)
+            {
+                double balance = energy.GetCurrentValuePersSec(); // saldo: geração menos consumo
+                bool enough = balance >= energyNeeded;
+                Paragraph(_content, Text.Get(enough ? "plan.energy_ok" : "plan.energy_short",
+                    energy.GetDisplayStringForValue(energyNeeded), energy.GetDisplayStringForValue(balance)), 16f, enough ? Ok : Warning);
+            }
+            Paragraph(_content, Text.Get("plan.note"), 14f, Muted);
+        }
+
+        private static void SmallButton(Transform parent, string text, bool selected, UnityEngine.Events.UnityAction onClick, float minWidth = 0f)
+        {
+            var box = Ui.Box(parent, "Button", new RectOffset(12, 12, 3, 3), 1.5f, 0f);
+            var img = box.GetComponent<Image>();
+            img.raycastTarget = true;
+            img.color = selected ? new Color(1f, 1f, 1f, 0.92f) : new Color(1f, 1f, 1f, 0.06f);
+            var label = Ui.Label(box, text, 15f, selected ? Color.black : Color.white);
+            label.alignment = TextAlignmentOptions.Center;
+            if (minWidth > 0f) label.gameObject.AddComponent<LayoutElement>().minWidth = minWidth;
+            var button = box.gameObject.AddComponent<Button>();
+            button.targetGraphic = img;
+            button.onClick.AddListener(onClick);
+            box.parent.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0f;
+        }
+
+        // ---------- aba Estoque ----------
+
+        private sealed class StockLine
+        {
+            public Group Group;
+            public int Total;
+            public int Containers;
+            public ContainerEntry Nearest;
+            public float NearestSqr = float.MaxValue;
+        }
+
+        private static void StockTab()
+        {
+            Section(Text.Get("stock.title"));
+            var player = Game.PlayerPosition;
+            var lines = new Dictionary<Group, StockLine>();
+            int containers = 0, items = 0;
+            foreach (var c in ContainerIndex.All())
+            {
+                if (c.Inventory == null) continue;
+                containers++;
+                float d = player.HasValue ? (c.Position - player.Value).sqrMagnitude : 0f;
+                var seen = new HashSet<Group>();
+                foreach (var wo in c.Inventory.GetInsideWorldObjects())
+                {
+                    var g = wo?.GetGroup();
+                    if (g == null) continue;
+                    items++;
+                    if (!lines.TryGetValue(g, out var line)) lines[g] = line = new StockLine { Group = g };
+                    line.Total++;
+                    if (!seen.Add(g)) continue;
+                    line.Containers++;
+                    if (d < line.NearestSqr) { line.NearestSqr = d; line.Nearest = c; }
+                }
+            }
+            Paragraph(_content, Text.Get("stock.summary", items, lines.Count, containers, Plugin.FinderKey.Value), 15f, Muted);
+            if (lines.Count == 0) { Paragraph(_content, Text.Get("stock.none"), 16f, Muted); return; }
+
+            var sorted = new List<StockLine>(lines.Values);
+            sorted.Sort((a, b) => b.Total.CompareTo(a.Total));
+
+            StockRow(null, Text.Get("xray.w.col_item"), Text.Get("stock.col_total"), Text.Get("stock.col_containers"), Text.Get("stock.col_nearest"), null, true);
+            int shown = 0;
+            foreach (var line in sorted)
+            {
+                if (shown++ >= 150) { Paragraph(_content, Text.Get("xray.w.and_more", sorted.Count - 150), 14f, Muted); break; }
+                string nearest = "—";
+                if (line.Nearest != null)
+                {
+                    string name = string.IsNullOrEmpty(line.Nearest.DisplayName) ? Text.Get("stock.unnamed") : line.Nearest.DisplayName;
+                    nearest = player.HasValue ? $"{name} ({Mathf.Sqrt(line.NearestSqr):0} m)" : name;
+                }
+                StockRow(line.Group.GetImage(), Readable.GetGroupName(line.Group), line.Total.ToString(), line.Containers.ToString(), nearest, line.Group, false);
+            }
+        }
+
+        private static void StockRow(Sprite icon, string name, string total, string containers, string nearest, Group group, bool header)
+        {
+            var row = Ui.Row(_content, 10f);
+            float size = header ? 14f : 16f;
+            var c = header ? Muted : Color.white;
+            var iconCell = Ui.NewChild("IconCell", row);
+            iconCell.gameObject.AddComponent<LayoutElement>().preferredWidth = 34f;
+            if (icon != null)
+            {
+                var img = Ui.NewChild("Icon", iconCell);
+                img.sizeDelta = new Vector2(28f, 28f);
+                img.gameObject.AddComponent<Image>().sprite = icon;
+                img.GetComponent<Image>().preserveAspect = true;
+            }
+            Cell(row, name, 330f, size, c, TextAlignmentOptions.Left);
+            Cell(row, total, 100f, size, header ? Muted : Ok, TextAlignmentOptions.Center);
+            Cell(row, containers, 90f, size, c, TextAlignmentOptions.Center);
+            Cell(row, nearest, 370f, size, header ? Muted : new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Left);
+            if (group != null)
+                SmallButton(row, Text.Get("stock.mark"), false, () =>
+                {
+                    Close();
+                    Busca.ItemFinder.Find(new List<Group> { group }, null);
+                });
+        }
+
+        // ---------- aba Ajustes ----------
+
+        private static void SettingsTab()
+        {
+            UninstallSection();
+
+            var config = Plugin.Instance != null ? Plugin.Instance.Config : null;
+            if (config == null) return;
+            var bySection = new SortedDictionary<string, List<BepInEx.Configuration.ConfigEntryBase>>(System.StringComparer.Ordinal);
+            foreach (var def in config.Keys)
+            {
+                if (!bySection.TryGetValue(def.Section, out var list)) bySection[def.Section] = list = new List<BepInEx.Configuration.ConfigEntryBase>();
+                list.Add(config[def]);
+            }
+            Paragraph(_content, Text.Get("set.intro"), 14f, Muted);
+            foreach (var section in bySection)
+            {
+                Section(section.Key);
+                foreach (var entry in section.Value) SettingRow(entry);
+            }
+        }
+
+        private static void SettingRow(BepInEx.Configuration.ConfigEntryBase entry)
+        {
+            var row = Ui.Row(_content, 12f);
+            var texts = Ui.NewChild("Texts", row);
+            var v = texts.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.childControlWidth = v.childControlHeight = true;
+            v.childForceExpandHeight = false;
+            texts.gameObject.AddComponent<LayoutElement>().preferredWidth = 760f;
+            Ui.Label(texts, entry.Definition.Key, 16f, Color.white);
+            string description = Describe(entry);
+            if (!string.IsNullOrEmpty(description)) Paragraph(texts, description, 13f, Muted, 750f);
+
+            var controls = Ui.Row(row, 6f);
+            controls.gameObject.AddComponent<LayoutElement>().preferredWidth = 330f;
+            object value = entry.BoxedValue;
+            if (value is bool b)
+            {
+                SmallButton(controls, Text.Get(b ? "set.on" : "set.off"), b, () => { entry.BoxedValue = !b; Changed(); }, 90f);
+            }
+            else if (value is int i)
+            {
+                int step = i >= 1000 ? 100 : i >= 100 ? 10 : 1;
+                SmallButton(controls, "−", false, () => { entry.BoxedValue = Mathf.Max(0, i - step); Changed(); }, 22f);
+                ValueLabel(controls, i.ToString());
+                SmallButton(controls, "+", false, () => { entry.BoxedValue = i + step; Changed(); }, 22f);
+            }
+            else if (value is float f)
+            {
+                float step = f >= 100f ? 10f : f >= 10f ? 1f : 0.5f;
+                SmallButton(controls, "−", false, () => { entry.BoxedValue = Mathf.Max(0f, f - step); Changed(); }, 22f);
+                ValueLabel(controls, f.ToString("0.##"));
+                SmallButton(controls, "+", false, () => { entry.BoxedValue = f + step; Changed(); }, 22f);
+            }
+            else if (entry is BepInEx.Configuration.ConfigEntry<UnityEngine.InputSystem.Key> keyEntry)
+            {
+                bool waiting = _capturing == keyEntry;
+                SmallButton(controls, waiting ? Text.Get("set.press_key") : keyEntry.Value.ToString(), waiting, () =>
+                {
+                    _capturing = keyEntry;
+                    Rebuild(true);
+                }, 110f);
+                if (!waiting && keyEntry.Value != UnityEngine.InputSystem.Key.None)
+                    SmallButton(controls, Text.Get("set.clear"), false, () => { keyEntry.Value = UnityEngine.InputSystem.Key.None; Changed(); });
+            }
+            else
+            {
+                string text = value != null ? value.ToString() : "";
+                ValueLabel(controls, string.IsNullOrEmpty(text) ? "—" : text);
+                Ui.Label(controls, Text.Get("set.file_only"), 12f, Muted);
+            }
+        }
+
+        private static void ValueLabel(Transform parent, string text)
+        {
+            var label = Ui.Label(parent, text, 16f, Accent);
+            label.alignment = TextAlignmentOptions.Center;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.gameObject.AddComponent<LayoutElement>().minWidth = 70f;
+        }
+
+        /// <summary>A descrição no idioma do jogo: as opções trazem uma linha em português e uma em inglês.</summary>
+        private static string Describe(BepInEx.Configuration.ConfigEntryBase entry)
+        {
+            string d = entry.Description != null ? entry.Description.Description : null;
+            if (string.IsNullOrEmpty(d)) return "";
+            var lines = d.Split('\n');
+            if (lines.Length < 2) return d;
+            return Text.IsPortuguese ? lines[0] : lines[lines.Length - 1];
+        }
+
+        private static void Changed()
+        {
+            ContainerIndex.Invalidate();
+            Rebuild(keepScroll: true);
+        }
+
+        /// <summary>Lê a próxima tecla apertada e grava no atalho em edição. Esc cancela (e fecha a janela, pelo jogo).</summary>
+        private static void CaptureKey()
+        {
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard == null) return;
+            foreach (var key in keyboard.allKeys)
+            {
+                if (key == null || !key.wasPressedThisFrame) continue;
+                var code = key.keyCode;
+                if (code == UnityEngine.InputSystem.Key.LeftCtrl || code == UnityEngine.InputSystem.Key.RightCtrl ||
+                    code == UnityEngine.InputSystem.Key.LeftShift || code == UnityEngine.InputSystem.Key.RightShift ||
+                    code == UnityEngine.InputSystem.Key.LeftAlt || code == UnityEngine.InputSystem.Key.RightAlt) continue;
+                var entry = _capturing;
+                _capturing = null;
+                _captureEndFrame = Time.frameCount;
+                if (code != UnityEngine.InputSystem.Key.Escape) entry.Value = code;
+                Rebuild(keepScroll: true);
+                return;
+            }
+        }
+
+        // Desinstalação segura: o que está acima da capacidade original do jogo.
+        private static void UninstallSection()
+        {
+            Section(Text.Get("un.title"));
+            Paragraph(_content, Text.Get("un.explain"), 15f, Color.white);
+
+            bool mode = Plugin.UninstallMode.Value;
+            var toggle = Ui.Row(_content, 12f);
+            SmallButton(toggle, Text.Get(mode ? "un.mode_on" : "un.mode_off"), mode, () => { Plugin.UninstallMode.Value = !mode; Changed(); }, 240f);
+            Ui.Label(toggle, Text.Get(mode ? "un.mode_on_d" : "un.mode_off_d"), 14f, Muted);
+
+            var player = Game.PlayerPosition;
+            var over = new List<ContainerEntry>();
+            foreach (var c in ContainerIndex.All())
+                if (c.Inventory != null && c.Inventory.GetInsideWorldObjects().Count > c.Inventory.GetSize()) over.Add(c);
+            var backpack = Game.Backpack;
+            int backpackExcess = backpack != null ? backpack.GetInsideWorldObjects().Count - backpack.GetSize() : 0;
+            int machines = Pilhas.Stacks.MachinesOverCapacity();
+
+            if (over.Count == 0 && backpackExcess <= 0 && machines == 0)
+            {
+                Paragraph(_content, Text.Get("un.safe"), 16f, Ok);
+                return;
+            }
+
+            int excess = 0;
+            foreach (var c in over) excess += c.Inventory.GetInsideWorldObjects().Count - c.Inventory.GetSize();
+            Paragraph(_content, Text.Get("un.summary", over.Count, excess), 16f, Warning);
+            if (backpackExcess > 0) Paragraph(_content, Text.Get("un.backpack", backpackExcess), 16f, Warning);
+            if (machines > 0) Paragraph(_content, Text.Get("un.machines", machines), 16f, Warning);
+
+            if (over.Count > 0)
+            {
+                var actions = Ui.Row(_content, 10f);
+                SmallButton(actions, Text.Get("un.mark"), false, () => { Close(); MarkOverCapacity(over); });
+                over.Sort((a, b) => (b.Inventory.GetInsideWorldObjects().Count - b.Inventory.GetSize())
+                    .CompareTo(a.Inventory.GetInsideWorldObjects().Count - a.Inventory.GetSize()));
+                int shown = 0;
+                foreach (var c in over)
+                {
+                    if (shown++ >= 25) { Paragraph(_content, Text.Get("xray.w.and_more", over.Count - 25), 14f, Muted); break; }
+                    int count = c.Inventory.GetInsideWorldObjects().Count, size = c.Inventory.GetSize();
+                    string name = string.IsNullOrEmpty(c.DisplayName) ? Text.Get("stock.unnamed") : c.DisplayName;
+                    string distance = player.HasValue ? $"{Vector3.Distance(player.Value, c.Position):0} m" : "";
+                    var row = Ui.Row(_content, 10f);
+                    Cell(row, name, 420f, 16f, Color.white, TextAlignmentOptions.Left);
+                    Cell(row, Text.Get("un.row", count, size, count - size), 420f, 16f, Warning, TextAlignmentOptions.Left);
+                    Cell(row, distance, 120f, 16f, Muted, TextAlignmentOptions.Left);
+                }
+            }
+        }
+
+        private static void MarkOverCapacity(List<ContainerEntry> over)
+        {
+            var markers = new List<Busca.FinderOverlay.Marker>();
+            foreach (var c in over)
+            {
+                if (markers.Count >= Plugin.FinderMaxMarkers.Value) break;
+                // O item mais numeroso do baú, com a quantidade que sobra.
+                var counts = new Dictionary<Group, int>();
+                Group top = null;
+                foreach (var wo in c.Inventory.GetInsideWorldObjects())
+                {
+                    var g = wo?.GetGroup();
+                    if (g == null) continue;
+                    counts.TryGetValue(g, out int n);
+                    counts[g] = n + 1;
+                    if (top == null || counts[g] > counts[top]) top = g;
+                }
+                markers.Add(new Busca.FinderOverlay.Marker
+                {
+                    Position = c.Position + Vector3.up * 1.6f,
+                    Name = c.DisplayName,
+                    Items = new List<Busca.FinderOverlay.Entry>
+                    {
+                        new Busca.FinderOverlay.Entry
+                        {
+                            Icon = top != null ? top.GetImage() : null,
+                            Count = c.Inventory.GetInsideWorldObjects().Count - c.Inventory.GetSize(),
+                        },
+                    },
+                });
+            }
+            if (markers.Count > 0) Busca.FinderOverlay.Show(markers, 120f);
         }
 
         private static string What(Terraformacao.Terraform.UnitRow row)
