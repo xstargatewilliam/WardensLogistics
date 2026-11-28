@@ -73,3 +73,31 @@ Reauditoria estática do commit `1b2314c`. Correções na **0.11.2**.
 | WL-006 Política de compatibilidade | Mantido | Decisão do dono do projeto. |
 | Índice de estoque central, outros gargalos | 0.13 | Desempenho, sem risco ao save. |
 | Testes automatizados | Feito | `tests/`: 22 testes das regras puras (matemática das pilhas, incluindo conservação de itens e comparação com a versão antiga; mensagens de rede; limite de pedidos; numeração do timelapse; gravação atômica e recuperação pelo `.bak`). Rodam com `dotnet run` na pasta `tests` e no GitHub Actions a cada envio, sem nenhuma DLL do jogo. |
+
+---
+
+# Resposta à terceira auditoria (0.11.2)
+
+Auditoria estática do commit `ca3df71`. Correções na **0.11.3**.
+
+| ID | Situação | O que foi feito |
+|---|---|---|
+| WL-034 Lista de baús compartilhada | Corrigido (bug confirmado) | A operação guarda uma cópia da lista de baús; `Nearby()` reaproveita a lista dela. |
+| WL-035 Desintegrador no modo desinstalação | Corrigido (bug confirmado) | No modo desinstalação, volta à lógica original do jogo (espaços físicos). |
+| WL-036 Reserva por tipo | Corrigido | A capacidade dada à logística agora é segura para qualquer mistura de tipos: `livres × pilha − tipos × (pilha − 1)`, e no mínimo `livres`. Provado por teste com 40 mil distribuições, incluindo a adversária (1 espaço, ferro e titânio → 1 item por vez). |
+| WL-037 Falha na leitura do save | Corrigido | A leitura do save é um módulo próprio: se o patch não carregar, as pilhas desligam e um aviso forte aparece toda vez que um mundo abre, pedindo para não salvar. |
+| WL-038 Versões incompatíveis | Corrigido | As regras têm número de formato. Se o anfitrião manda pilha acima do máximo do convidado ou um formato mais novo, o convidado não empilha nesta partida e é avisado. |
+| WL-039 Cache "itens que cabem" | Corrigido (bug confirmado) | Qualquer mudança no inventário apaga as duas contagens guardadas. |
+| WL-040 Progressão encolhendo pilhas | Corrigido | Com a progressão desligada, o tamanho em uso vira o piso; ligá-la depois não encolhe nada. A confirmação de Ajustes passa a contar todos os inventários com mais itens que espaços (não só os já classificados) e avisa quando não dá para conferir. |
+| WL-041 Leva expirada | Corrigido | Leva que passa do tempo limite é marcada como expirada; respostas tardias vão só para o log. |
+| WL-042 Sessão na desconexão | Corrigido | Desconectar também invalida respostas pendentes. |
+| WL-043 Progressão gravada por convidado | Corrigido (bug confirmado) | Só solo/anfitrião grava. |
+| WL-044 Raio-x por par baú + item | Corrigido | Cada baú só conta como "esperando" os itens que ainda cabem nele; entrega em andamento não esconde mais "fornecedor vazio". |
+| WL-045 .bak substituído por arquivo ruim | Corrigido (bug confirmado) | Se o principal está inválido, ele é trocado sem tocar no último `.bak` bom. Testado. |
+| WL-046 Câmera com valores absurdos | Corrigido | NaN, infinito, quaternion nulo e campo de visão fora de 1–179 são recusados; quaternion é normalizado. Testado. |
+| WL-047 DNA sem traços carregados | Corrigido (bug confirmado) | Enquanto os traços não aparecem, cada sequência fica sozinha (identidade pelo id). |
+| WL-048 Resposta acima do limite | Corrigido | Pedido acima do limite não recebe resposta. |
+| Teste de conservação | Corrigido (o teste era fraco) | Agora acompanha a identidade de cada item: os que ficam e os que saem são os originais, cada um uma vez, e a retirada é mínima. |
+| CI no Windows | Feito | Os testes rodam em Ubuntu e Windows. |
+| `GetSize` e patches genéricos | Mantido, com limite | O tamanho "virtual" só vale dentro do gerente de logística do jogo, no anfitrião, durante a conta das entregas. Trocar por transpilers fica para depois dos testes no jogo. |
+| Índice central de estoque, matriz de dependências completa | 0.13 | Desempenho e arquitetura. |

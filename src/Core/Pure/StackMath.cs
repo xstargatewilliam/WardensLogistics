@@ -56,6 +56,25 @@ namespace WardensLogistics.Core.Pure
         }
 
         /// <summary>
+        /// Quantos itens a logística pode mandar para um baú de pedido sem nunca passar do
+        /// número de espaços, qualquer que seja a mistura entre os tipos pedidos (o jogo não
+        /// separa a reserva por tipo).
+        /// - Com <paramref name="freeSlots"/> espaços livres e <paramref name="demandedTypes"/>
+        ///   tipos pedidos: cada tipo pode desperdiçar no máximo (pilha − 1) numa pilha
+        ///   incompleta, então cabe com certeza livres × pilha − tipos × (pilha − 1); e sempre
+        ///   cabem "livres" itens (cada um abre no máximo uma pilha).
+        /// - Sem espaço livre: só o menor espaço que falta nas pilhas abertas dos tipos que
+        ///   ainda cabem.
+        /// </summary>
+        public static int SafeDemandCapacity(int freeSlots, int demandedTypes, int stackSize, int minPartialRoom)
+        {
+            if (freeSlots <= 0) return minPartialRoom > 0 ? minPartialRoom : 0;
+            if (demandedTypes <= 1) return freeSlots * stackSize + (minPartialRoom > 0 ? minPartialRoom : 0);
+            long mixed = (long)freeSlots * stackSize - (long)demandedTypes * (stackSize - 1);
+            return (int)System.Math.Max(freeSlots, System.Math.Min(int.MaxValue / 2, mixed));
+        }
+
+        /// <summary>
         /// Carrinho de compra de foguete: cabe se a soma de ceil(quantidade / pilha) por item
         /// não passa do número de espaços.
         /// </summary>

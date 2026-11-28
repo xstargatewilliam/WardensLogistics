@@ -108,11 +108,63 @@ internal static class Tests
 
     private static void TestConservationOnDrop()
     {
-        // O que sai mais o que fica é sempre o total: nada some nem duplica.
-        var keys = Items(("a", 120), ("b", 75), ("c", 3));
-        int dropped = StackMath.DropUntilFits(keys, 50, 3);
-        Eq(keys.Count, (keys.Count - dropped) + dropped, "conservação");
-        Eq(true, StackMath.Slots(keys.GetRange(0, keys.Count - dropped), 50) <= 3, "o que fica cabe");
+        // Conservação de verdade: cada item tem identidade; os que ficam mais os que saem
+        // são exatamente os originais, cada um uma única vez. E a retirada é mínima: tirar
+        // um a menos não caberia.
+        var rnd = new Random(7);
+        for (int round = 0; round < 200; round++)
+        {
+            var items = new List<(int id, string key)>();
+            int n = rnd.Next(0, 300);
+            for (int i = 0; i < n; i++) items.Add((i, "k" + rnd.Next(5)));
+            int size = rnd.Next(1, 40), capacity = rnd.Next(0, 10);
+            var keys = items.ConvertAll(x => x.key);
+
+            int dropped = StackMath.DropUntilFits(keys, size, capacity);
+            var kept = items.GetRange(0, items.Count - dropped);
+            var gone = items.GetRange(items.Count - dropped, dropped);
+
+            var seen = new HashSet<int>();
+            foreach (var it in kept) if (!seen.Add(it.id)) throw new Exception("item duplicado");
+            foreach (var it in gone) if (!seen.Add(it.id)) throw new Exception("item duplicado");
+            Eq(items.Count, seen.Count, $"rodada {round}: todos os itens contados uma vez");
+            Eq(true, StackMath.Slots(kept.ConvertAll(x => x.key), size) <= capacity, $"rodada {round}: o que fica cabe");
+            if (dropped > 0)
+            {
+                var oneLess = items.GetRange(0, items.Count - dropped + 1).ConvertAll(x => x.key);
+                Eq(true, StackMath.Slots(oneLess, size) > capacity, $"rodada {round}: retirada mínima");
+            }
+        }
+    }
+
+    private static void TestDemandCapacityNeverOverflows()
+    {
+        // Qualquer mistura de tipos até a capacidade informada precisa caber nos espaços
+        // livres. Inclui o caso da auditoria: 1 espaço, ferro e titânio a caminho.
+        Eq(1, StackMath.SafeDemandCapacity(1, 2, 250, 0), "1 espaço, 2 tipos: só 1 item garantido");
+        var rnd = new Random(11);
+        for (int round = 0; round < 2000; round++)
+        {
+            int size = rnd.Next(1, 300), free = rnd.Next(0, 12), types = rnd.Next(1, 8);
+            int cap = StackMath.SafeDemandCapacity(free, types, size, 0);
+            for (int trial = 0; trial < 20; trial++)
+            {
+                // Distribui "cap" itens entre os tipos, às vezes de forma adversária (1 por tipo, resto num só).
+                var x = new int[types];
+                if (trial == 0) { for (int t = 0; t < types && t < cap; t++) x[t] = 1; if (cap > types) x[0] += cap - types; }
+                else for (int i = 0; i < cap; i++) x[rnd.Next(types)]++;
+                int stacks = 0;
+                foreach (int q in x) stacks += (q + size - 1) / size;
+                if (stacks > free) throw new Exception($"capacidade {cap} estoura: {free} livres, {types} tipos, pilha {size}");
+            }
+        }
+    }
+
+    private static void TestDemandCapacityNotTooStingy()
+    {
+        Eq(250 * 10, StackMath.SafeDemandCapacity(10, 1, 250, 0), "um tipo: espaços × pilha");
+        Eq(150, StackMath.SafeDemandCapacity(0, 2, 250, 150), "sem espaço livre: o que falta na pilha aberta");
+        Eq(true, StackMath.SafeDemandCapacity(20, 3, 250, 0) > 4000, "20 espaços, 3 tipos: ainda generoso");
     }
 
     private static void TestCartFits()
@@ -136,6 +188,16 @@ internal static class Tests
         Eq(true, r.Uninstall, "desinstalação");
     }
 
+    private static void TestWelcomeIncompatible()
+    {
+        Eq(true, Protocol.TryParseWelcome("W|0.11.0|2000", 1000, out var big), "lê");
+        Eq(false, big.Compatible, "pilha acima do máximo do convidado");
+        Eq(true, Protocol.TryParseWelcome("W|9.0|250|1|1|1|0|P99", 1000, out var future), "lê");
+        Eq(false, future.Compatible, "formato mais novo");
+        Eq(true, Protocol.TryParseWelcome("W|0.11.3|250|1|1|1|0|P2", 1000, out var same), "lê");
+        Eq(true, same.Compatible, "mesmo formato");
+    }
+
     private static void TestWelcomeOldHost()
     {
         // Anfitrião com a 0.11.0 mandava só versão e pilha.
@@ -150,7 +212,7 @@ internal static class Tests
         Eq(false, Protocol.TryParseWelcome("X|1|250", 1000, out _), "tipo errado");
         Eq(false, Protocol.TryParseWelcome(null, 1000, out _), "nula");
         Protocol.TryParseWelcome("W|1|999999", 1000, out var r);
-        Eq(1000, r.StackSize, "pilha limitada ao máximo");
+        Eq(false, r.Compatible, "pilha absurda não é aceita");
     }
 
     private static void TestBufferRequest()
@@ -232,6 +294,31 @@ internal static class Tests
         Files.WriteAtomic(f, "b");
         Files.DeleteWithBackup(f);
         Eq(null, Files.ReadWithBackup(f), "câmera removida não volta");
+    }
+
+    private static void TestCorruptedMainKeepsGoodBackup()
+    {
+        string f = Path.Combine(TempDir(), "buffers.txt");
+        Files.WriteAtomic(f, "1,2", Files.IsIntList);
+        Files.WriteAtomic(f, "3,4", Files.IsIntList);      // .bak = 1,2
+        File.WriteAllText(f, "lixo");                       // principal corrompido
+        Files.WriteAtomic(f, "5", Files.IsIntList);         // não pode virar .bak
+        Eq("5", File.ReadAllText(f), "novo principal");
+        Eq("1,2", File.ReadAllText(f + ".bak"), "último .bak bom preservado");
+    }
+
+    private static void TestCameraValidation()
+    {
+        Eq(true, Protocol.TryParseCamera("1;2;3;0;0;0;1;60", out var v), "câmera normal");
+        Eq(60f, v[7], "fov");
+        Eq(true, Protocol.TryParseCamera("1;2;3;0;0;0;1.05;60", out var n), "quaternion quase unitário é normalizado");
+        Eq(true, Math.Abs(n[6] - 1f) < 1e-5, "normalizado");
+        Eq(false, Protocol.TryParseCamera("1;2;3;0;0;0;0;60", out _), "quaternion nulo");
+        Eq(false, Protocol.TryParseCamera("NaN;2;3;0;0;0;1;60", out _), "NaN");
+        Eq(false, Protocol.TryParseCamera("1;2;3;0;0;0;1;Infinity", out _), "infinito");
+        Eq(false, Protocol.TryParseCamera("1;2;3;0;0;0;1;0", out _), "fov zero");
+        Eq(false, Protocol.TryParseCamera("1;2;3;0;0;0;1;200", out _), "fov acima de 179");
+        Eq(false, Protocol.TryParseCamera("1;2;3", out _), "incompleta");
     }
 
     private static void TestValidators()

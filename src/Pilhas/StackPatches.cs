@@ -96,7 +96,6 @@ namespace WardensLogistics.Pilhas
             {
                 Stacks.ResetAll();
                 Core.Net.ResetSession();
-                Armazem.PullFromContainers.Session++;
             }
         }
 
@@ -210,7 +209,8 @@ namespace WardensLogistics.Pilhas
                 if (____firstIventory == null || ____secondInventory == null) return true;
                 int giveXIngredientsBack = __instance.giveXIngredientsBack;
                 Stacks.RegisterMachine(____secondInventory);
-                if (!Stacks.CanStack(____secondInventory)) return true;
+                // Modo desinstalação: a conta do jogo (espaços físicos) é a certa.
+                if (!Stacks.CanStack(____secondInventory) || Stacks.UninstallMode) return true;
                 if (____secondInventory.IsFull()) return false;
 
                 var output = ____secondInventory.GetInsideWorldObjects();

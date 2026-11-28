@@ -120,7 +120,11 @@ namespace WardensLogistics.Pilhas
         }
 
         /// <summary>O conteúdo do inventário mudou: a contagem guardada deixa de valer.</summary>
-        public static void Invalidate(int inventoryId) => Snapshots.Remove(inventoryId);
+        public static void Invalidate(int inventoryId)
+        {
+            Snapshots.Remove(inventoryId);
+            LogisticsPatches.Forget(inventoryId); // o filtro de "itens que ainda cabem" também
+        }
 
         /// <summary>Máquinas que produzem itens (para o alerta de "máquina cheia"): inventário -> objeto.</summary>
         public static readonly Dictionary<int, GameObject> Generators = new Dictionary<int, GameObject>();
@@ -206,7 +210,9 @@ namespace WardensLogistics.Pilhas
                 {
                     var sb = new StringBuilder(id);
                     var inv = InventoriesHandler.Instance != null ? InventoriesHandler.Instance.GetInventoryById(wo.GetLinkedInventoryId()) : null;
-                    if (inv != null)
+                    // Sem os traços carregados não dá para saber se duas sequências são iguais:
+                    // a sequência fica sozinha (identidade pelo próprio id) até eles aparecerem.
+                    if (inv == null) return id + "#" + wo.GetId();
                     {
                         var traits = new List<string>();
                         foreach (var t in inv.GetInsideWorldObjects()) if (t != null) traits.Add(Trait(t));
@@ -278,20 +284,6 @@ namespace WardensLogistics.Pilhas
             if (extraKey == null) return snap.Slots;
             snap.Counts.TryGetValue(extraKey, out int n);
             return n % StackSize == 0 ? snap.Slots + 1 : snap.Slots;
-        }
-
-        /// <summary>
-        /// Quantos itens destes tipos ainda cabem: espaços livres inteiros mais o que falta
-        /// para completar a pilha já aberta (o menor entre os tipos, para não prometer demais
-        /// quando o baú pede vários itens).
-        /// </summary>
-        public static int FreeItems(Inventory inventory, int size, IEnumerable<Group> groups)
-        {
-            var items = inventory.GetInsideWorldObjects();
-            int id = inventory.GetId();
-            int slots = SlotsUsedCached(id, items);
-            int free = System.Math.Max(0, size - slots) * StackSize;
-            return free + PartialRoom(id, groups);
         }
 
         /// <summary>Menor espaço restante nas pilhas abertas dos tipos dados (0 se algum não tem pilha aberta).</summary>

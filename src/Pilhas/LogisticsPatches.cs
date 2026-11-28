@@ -59,7 +59,10 @@ namespace WardensLogistics.Pilhas
                 if (!Stacks.CanStack(__instance) || Stacks.UninstallMode) return; // modo desinstalação: conta original
                 var entity = __instance.GetLogisticEntity();
                 var groups = entity != null ? RoomyGroups(__instance, ____inventorySize, entity.GetDemandGroups()) : null;
-                int capacity = __instance.GetInsideWorldObjects().Count + Stacks.FreeItems(__instance, ____inventorySize, groups);
+                var items = __instance.GetInsideWorldObjects();
+                int free = ____inventorySize - Stacks.SlotsUsedCached(__instance.GetId(), items);
+                int minPartial = Stacks.PartialRoom(__instance.GetId(), groups);
+                int capacity = items.Count + Core.Pure.StackMath.SafeDemandCapacity(free, groups != null ? groups.Count : 0, Stacks.StackSize, minPartial);
                 if (capacity > __result) __result = capacity;
             }
         }
@@ -85,6 +88,19 @@ namespace WardensLogistics.Pilhas
         }
 
         private static readonly Dictionary<int, HashSet<Group>> Roomy = new Dictionary<int, HashSet<Group>>();
+
+        public static void Forget(int inventoryId) => Roomy.Remove(inventoryId);
+
+        /// <summary>Itens pedidos que ainda cabem neste baú (para o Raio-x: pares baú + item).</summary>
+        public static HashSet<Group> DemandGroupsWithRoom(Inventory inventory)
+        {
+            var entity = inventory?.GetLogisticEntity();
+            if (entity == null) return new HashSet<Group>();
+            var groups = entity.GetDemandGroups();
+            if (!Stacks.CanStack(inventory) || Stacks.UninstallMode)
+                return inventory.GetInsideWorldObjects().Count < RealSize(inventory) ? groups : new HashSet<Group>();
+            return RoomyGroups(inventory, RealSize(inventory), groups);
+        }
         private static int _roomyFrame = -1;
 
         /// <summary>

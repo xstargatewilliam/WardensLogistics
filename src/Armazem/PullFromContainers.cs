@@ -202,7 +202,8 @@ namespace WardensLogistics.Armazem
                 {
                     // A compensação, se precisar, só usa os baús que estavam ao alcance na hora da
                     // construção e só vale nesta mesma sessão de jogo.
-                    var op = new Operation { Session = Session, Containers = containers, Backpack = inventory };
+                    // Cópia: a lista de Nearby() é reaproveitada pela próxima consulta.
+                    var op = new Operation { Session = Session, Containers = new List<ContainerEntry>(containers), Backpack = inventory };
                     foreach (var pair in plan)
                         RemoveFromContainer(op, pair.Key, pair.Value, destroy, retriesLeft: 2);
                 }

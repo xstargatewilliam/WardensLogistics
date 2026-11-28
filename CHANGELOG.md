@@ -1,5 +1,18 @@
 # Histórico de versões
 
+## 0.11.3 (confiabilidade)
+Correções da terceira auditoria (item a item em `docs/AUDITORIA-0.11.0.md`).
+- **Drones:** a quantidade enviada para um baú de pedido cabe nos espaços qualquer que seja a mistura de itens a caminho.
+- **Construir puxando dos baús:** a cobrança de diferença usava uma lista que era trocada logo depois; agora guarda a sua própria.
+- **Desintegrador:** no modo desinstalação, segue a conta original do jogo.
+- **Saves:** se a proteção de leitura de inventários grandes não carregar (jogo atualizado), as pilhas desligam e um aviso pede para não salvar. A cópia `.bak` boa nunca é trocada por um arquivo corrompido.
+- **Multiplayer:** regras com número de formato; versões incompatíveis desligam as pilhas do convidado em vez de divergir. Convidado não grava progressão. Desconectar invalida respostas pendentes. Pedidos acima do limite não recebem resposta.
+- **Progressão:** ligar a progressão não encolhe pilhas em uso.
+- **Pilhas:** sequências de DNA com traços ainda não carregados não se misturam.
+- **Raio-x:** diagnóstico por baú e por item.
+- **Timelapse:** câmera com valores inválidos é recusada.
+- **Testes:** 27, rodando em Ubuntu e Windows; o teste de conservação passou a acompanhar a identidade de cada item.
+
 ## 0.11.2 (confiabilidade)
 Correções da reauditoria da 0.11.1 (item a item em `docs/AUDITORIA-0.11.0.md`).
 - **Drones:** baú de pedido sem espaço livre continua recebendo os itens que ainda cabem nas pilhas abertas (antes, um item cheio fazia o baú parar de receber todos).

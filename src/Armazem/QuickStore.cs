@@ -80,6 +80,7 @@ namespace WardensLogistics.Armazem
             public int Pending;
             public int Refused;
             public bool Sealed;
+            public bool Expired; // passou do tempo limite: respostas tardias só vão para o log
             public string EmptyKey;
             public readonly Dictionary<Group, int> Confirmed = new Dictionary<Group, int>();
 
@@ -97,6 +98,11 @@ namespace WardensLogistics.Armazem
 
             public void TryFinish()
             {
+                if (Expired)
+                {
+                    if (Pending <= 0) Plugin.Debug($"[QuickStore] Late replies for an expired batch: {Confirmed.Count} type(s) stored, {Refused} refused.");
+                    return;
+                }
                 if (!Sealed || Pending > 0) return;
                 Sealed = false; // só uma vez
                 Report(Confirmed, EmptyKey);
@@ -119,6 +125,11 @@ namespace WardensLogistics.Armazem
             if (_running == null) return false;
             if (_running.Pending <= 0 || UnityEngine.Time.unscaledTime - _runningSince > BatchTimeout)
             {
+                if (_running.Pending > 0)
+                {
+                    _running.Expired = true;
+                    Game.Notify(Text.Get("store.timeout"));
+                }
                 _running = null;
                 return false;
             }

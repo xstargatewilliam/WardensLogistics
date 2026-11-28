@@ -120,7 +120,7 @@ namespace WardensLogistics.Armazem
 
         private static void Save()
         {
-            try { Core.Files.WriteAtomic(FilePath(), Serialize()); }
+            try { Core.Files.WriteAtomic(FilePath(), Serialize(), Core.Files.IsIntList); }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
         }
 

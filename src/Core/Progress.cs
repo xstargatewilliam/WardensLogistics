@@ -73,6 +73,13 @@ namespace WardensLogistics.Core
                 _announce = false;
                 _floor = LoadFloor();
                 Armazem.Buffer.OnWorldLoaded(save);
+                if (!Plugin.ModuleOk(Plugin.ModuleSave))
+                {
+                    // A leitura própria dos inventários não carregou: o jogo voltou a cortar
+                    // inventários grandes. Aviso forte, toda vez que um mundo abre.
+                    Game.Notify(Text.Get("save.loader_broken"), null, 20f);
+                    Plugin.Log.LogError("[Save] Inventory loader patch is not active. Inventories above 8000 items may be truncated by the game. Do not save.");
+                }
             }
             try { Evaluate(); }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Progress] " + e.Message); }
@@ -95,6 +102,9 @@ namespace WardensLogistics.Core
                 SaveFloor();         // grava já: esvaziar os baús depois não pode encolher as pilhas
             }
             tier = Mathf.Max(tier, _floor);
+            // Com a progressão desligada, o tamanho em uso vira o piso: ligar a progressão
+            // depois nunca encolhe pilhas que já existem.
+            if (!On && configured > _floor) { _floor = configured; SaveFloor(); }
             if (tier > _floor) { _floor = tier; SaveFloor(); }
 
             if (_announce && On)
@@ -171,9 +181,10 @@ namespace WardensLogistics.Core
 
         private static void SaveFloor()
         {
+            if (!Net.IsAuthority) return; // convidado segue as regras do anfitrião; não grava progressão
             try
             {
-                Files.WriteAtomic(FloorFile(), _floor.ToString());
+                Files.WriteAtomic(FloorFile(), _floor.ToString(), Files.IsInt);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Progress] " + e.Message); }
         }

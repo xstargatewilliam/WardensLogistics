@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.11.2";
+        public const string Version = "0.11.3";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -259,6 +259,7 @@ namespace WardensLogistics
                     failed.Add(type.FullName);
                     string module = ModuleOf(type);
                     if (module != null) BrokenModules.Add(module);
+                    if (type.Name == "LoadInventoryPatch") BrokenModules.Add(ModuleSave); // leitura do save: aviso especial
                     Log.LogError($"Patch {type.FullName} failed (game update?). Module '{module ?? "-"}' is off: {e.GetBaseException().Message}");
                 }
             }
@@ -275,7 +276,7 @@ namespace WardensLogistics
         /// - Puxar dos baús: "tem o ingrediente?" e "tirar o ingrediente" andam juntos; só a
         ///   primeira funcionando deixaria construir de graça.
         /// </summary>
-        public const string ModuleStacks = "stacks", ModulePull = "pull";
+        public const string ModuleStacks = "stacks", ModulePull = "pull", ModuleSave = "save";
 
         internal static readonly System.Collections.Generic.HashSet<string> BrokenModules = new System.Collections.Generic.HashSet<string>();
 

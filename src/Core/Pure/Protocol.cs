@@ -8,9 +8,19 @@ namespace WardensLogistics.Core.Pure
     /// </summary>
     public static class Protocol
     {
+        /// <summary>
+        /// Versão do formato das regras. Sobe quando o significado de alguma regra muda; um
+        /// convidado só aceita regras de um formato que ele entende. (1 = 0.11.0 e 0.11.1,
+        /// sem número na mensagem; 2 = 0.11.2 em diante.)
+        /// </summary>
+        public const int Current = 2;
+
         public sealed class Welcome
         {
             public string Version;
+            public int Protocol = Current;
+            /// <summary>false se o convidado não consegue seguir estas regras com segurança.</summary>
+            public bool Compatible = true;
             public int StackSize;   // 0 = pilhas desligadas no anfitrião
             public bool Machines = true, Optimizer = true, Rockets = true, Uninstall;
         }
@@ -18,7 +28,7 @@ namespace WardensLogistics.Core.Pure
         private static string Flag(bool b) => b ? "1" : "0";
 
         public static string FormatWelcome(Welcome w) =>
-            $"W|{w.Version}|{w.StackSize}|{Flag(w.Machines)}|{Flag(w.Optimizer)}|{Flag(w.Rockets)}|{Flag(w.Uninstall)}";
+            $"W|{w.Version}|{w.StackSize}|{Flag(w.Machines)}|{Flag(w.Optimizer)}|{Flag(w.Rockets)}|{Flag(w.Uninstall)}|P{w.Protocol}";
 
         /// <summary>Lê a resposta do anfitrião. Versões antigas mandavam só versão e pilha: o resto fica no padrão.</summary>
         public static bool TryParseWelcome(string message, int maxStack, out Welcome w)
@@ -27,10 +37,16 @@ namespace WardensLogistics.Core.Pure
             if (string.IsNullOrEmpty(message)) return false;
             var p = message.Split('|');
             if (p.Length < 3 || p[0] != "W" || !int.TryParse(p[2], out int stack) || stack < 0) return false;
+            int protocol = 1;
+            if (p.Length > 7 && p[7].StartsWith("P") && int.TryParse(p[7].Substring(1), out int pv)) protocol = pv;
             w = new Welcome
             {
                 Version = p[1],
-                StackSize = stack > maxStack ? maxStack : stack,
+                Protocol = protocol,
+                // Pilha maior do que este convidado aceita, ou formato mais novo do que ele
+                // entende: as regras não seriam as mesmas dos dois lados.
+                Compatible = stack <= maxStack && protocol <= Current,
+                StackSize = stack,
                 Machines = p.Length <= 3 || p[3] == "1",
                 Optimizer = p.Length <= 4 || p[4] == "1",
                 Rockets = p.Length <= 5 || p[5] == "1",
@@ -72,6 +88,30 @@ namespace WardensLogistics.Core.Pure
             while (recent.Count > 0 && now - recent.Peek() > window) recent.Dequeue();
             if (recent.Count >= max) return false;
             recent.Enqueue(now);
+            return true;
+        }
+
+        /// <summary>
+        /// Câmera do timelapse: "x;y;z;qx;qy;qz;qw;fov". Válida se tudo é número finito, a
+        /// rotação é um quaternion de comprimento perto de 1 e o campo de visão está entre 1 e 179.
+        /// </summary>
+        public static bool TryParseCamera(string text, out float[] values)
+        {
+            values = null;
+            var p = (text ?? "").Trim().Split(';');
+            if (p.Length < 8) return false;
+            var v = new float[8];
+            for (int i = 0; i < 8; i++)
+            {
+                if (!float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v[i])) return false;
+                if (float.IsNaN(v[i]) || float.IsInfinity(v[i])) return false;
+            }
+            double len = System.Math.Sqrt(v[3] * v[3] + v[4] * v[4] + v[5] * v[5] + v[6] * v[6]);
+            if (len < 0.9 || len > 1.1) return false;
+            for (int i = 3; i < 7; i++) v[i] = (float)(v[i] / len); // normaliza
+            if (v[7] < 1f || v[7] > 179f) return false;
+            if (System.Math.Abs(v[0]) > 1e6 || System.Math.Abs(v[1]) > 1e6 || System.Math.Abs(v[2]) > 1e6) return false;
+            values = v;
             return true;
         }
 

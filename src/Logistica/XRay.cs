@@ -140,12 +140,13 @@ namespace WardensLogistics.Logistica
             {
                 if (!OnPlanet(inv, planet)) continue;
                 report.DemandContainers++;
+                var withRoom = Pilhas.LogisticsPatches.DemandGroupsWithRoom(inv); // por par baú + item
                 foreach (var g in inv.GetLogisticEntity().GetDemandGroups())
                 {
                     if (g == null) continue;
                     demandedAnyByGroup.TryGetValue(g, out int k);
                     demandedAnyByGroup[g] = k + 1;
-                    if (inv.IsFull()) continue; // baú cheio não está esperando nada agora
+                    if (!withRoom.Contains(g)) continue; // sem espaço para este item: não está esperando por ele
                     if (!demandsByGroup.TryGetValue(g, out var list)) demandsByGroup[g] = list = new List<Inventory>();
                     list.Add(inv);
                 }
@@ -189,10 +190,10 @@ namespace WardensLogistics.Logistica
             foreach (var pair in demandsByGroup)
             {
                 var g = pair.Key;
-                if (inDelivery.ContainsKey(g)) continue; // já há entrega a caminho
                 string name = Readable.GetGroupName(g);
                 if (!suppliersByGroup.TryGetValue(g, out var suppliers))
                 {
+                    if (inDelivery.ContainsKey(g)) continue; // entrega a caminho sem baú fornecedor: vem de item solto no chão
                     var issue = Add(report, Severity.Critical, g.GetImage(), "no_supplier", name, pair.Value.Count);
                     foreach (var inv in pair.Value) issue.Involved.Add(PlaceOf(inv));
                 }

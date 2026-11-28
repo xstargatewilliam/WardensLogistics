@@ -471,7 +471,7 @@ namespace WardensLogistics.Logistica
             if (_pendingEntry == entry)
             {
                 var warn = Ui.Row(_content, 12f);
-                Paragraph(warn, Text.Get("set.shrink_warn", _pendingAffected), 15f, Warning, 760f);
+                Paragraph(warn, _pendingAffected < 0 ? Text.Get("set.unknown_impact") : Text.Get("set.shrink_warn", _pendingAffected), 15f, Warning, 760f);
                 SmallButton(warn, Text.Get("set.confirm"), false, () => { var e = _pendingEntry; var v = _pendingValue; _pendingEntry = null; e.BoxedValue = v; Changed(); });
                 SmallButton(warn, Text.Get("set.cancel"), false, () => { _pendingEntry = null; Rebuild(true); });
             }
@@ -543,7 +543,7 @@ namespace WardensLogistics.Logistica
                 (entry == Plugin.StackSize && newValue is int size && size < (int)entry.BoxedValue) ||
                 ((entry == Plugin.StackMachines || entry == Plugin.StackOptimizer || entry == Plugin.StackRockets) && newValue is bool m && !m);
             if (shrinks) affected = CountOverAfter(entry, newValue);
-            if (affected > 0)
+            if (affected != 0) // >0: há inventários afetados; -1: não deu para conferir
             {
                 _pendingEntry = entry;
                 _pendingValue = newValue;
@@ -555,22 +555,25 @@ namespace WardensLogistics.Logistica
             Changed();
         }
 
+        /// <summary>Quantos inventários ficariam acima da capacidade; -1 se não dá para conferir agora.</summary>
         private static int CountOverAfter(BepInEx.Configuration.ConfigEntryBase entry, object newValue)
         {
             int newSize = entry == Plugin.StackSize ? Mathf.Max(1, (int)newValue) : 1; // desligar = 1 por espaço
-            if (entry == Plugin.StackSize && newSize > Pilhas.Stacks.StackSize) return 0;
+            if (entry == Plugin.StackSize && newSize >= Pilhas.Stacks.StackSize) return 0;
             var all = InventoriesHandler.Instance != null ? InventoriesHandler.Instance.GetAllInventories() : null;
-            if (all == null) return 0;
+            if (all == null) return -1;
             int n = 0;
             foreach (var inv in all.Values)
             {
-                if (inv == null || !Pilhas.Stacks.CanStack(inv)) continue;
+                // Todos os inventários com mais itens que espaços, inclusive de outros planetas
+                // que ainda não foram classificados (não só os registrados como empilháveis).
+                if (inv == null) continue;
+                var items = inv.GetInsideWorldObjects();
+                if (items.Count <= inv.GetSize()) continue;
                 int id = inv.GetId();
                 if (entry == Plugin.StackMachines && !Pilhas.Stacks.IsMachine(id)) continue;
                 if (entry == Plugin.StackOptimizer && !Pilhas.Stacks.IsOptimizer(id)) continue;
                 if (entry == Plugin.StackRockets && !Pilhas.Stacks.IsRocket(id)) continue;
-                var items = inv.GetInsideWorldObjects();
-                if (items.Count <= inv.GetSize()) continue;
                 if (Pilhas.Stacks.SlotsUsedWith(items, newSize) > inv.GetSize()) n++;
             }
             return n;

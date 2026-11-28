@@ -118,6 +118,7 @@ namespace WardensLogistics.Core
         /// <summary>Esquece o estado da partida (troca de save ou desconexão).</summary>
         public static void ResetSession()
         {
+            Armazem.PullFromContainers.Session++; // respostas atrasadas da partida anterior deixam de valer
             _hostAnswered = _warnedNoHost = false;
             _firstHelloAt = -1f;
             _lastWelcome = null;
@@ -250,6 +251,14 @@ namespace WardensLogistics.Core
                         if (!Pure.Protocol.TryParseWelcome(message, Pilhas.Stacks.MaxStackSize, out var w)) break;
                         bool firstAnswer = !_hostAnswered;
                         _hostAnswered = true;
+                        if (!w.Compatible)
+                        {
+                            // Sem regras do anfitrião, o convidado não empilha: regra original do jogo.
+                            HostRules = null;
+                            if (firstAnswer) Game.Notify(Text.Get("net.incompatible", w.Version, Plugin.Version), null, 10f);
+                            Plugin.Log.LogWarning($"[Net] Host rules not compatible (host {w.Version}, protocol {w.Protocol}, stack {w.StackSize}). Stacking off for this guest.");
+                            break;
+                        }
                         HostRules = new Rules { StackSize = w.StackSize, Machines = w.Machines, Optimizer = w.Optimizer, Rockets = w.Rockets, Uninstall = w.Uninstall };
                         if (firstAnswer && w.Version != Plugin.Version)
                             Game.Notify(Text.Get("net.version_mismatch", Plugin.Version, w.Version), null, 8f);
@@ -259,10 +268,10 @@ namespace WardensLogistics.Core
                     {
                         // Só de quem se apresentou, dentro do limite de pedidos, para um baú que existe.
                         // Aceito ou recusado, o convidado recebe a lista oficial de volta.
-                        if (!WithMod.Contains(sender)) break;
+                        if (!WithMod.Contains(sender) || !Allow(sender)) break; // acima do limite: nem responde
                         int inv = 0;
                         bool bufferOn = false;
-                        bool accepted = Allow(sender) && Pure.Protocol.TryParseBufferRequest(message, out inv, out bufferOn)
+                        bool accepted = Pure.Protocol.TryParseBufferRequest(message, out inv, out bufferOn)
                             && InventoriesHandler.Instance != null && InventoriesHandler.Instance.GetInventoryById(inv) is Inventory inventory
                             && ContainerIndex.Find(inventory) != null;
                         if (accepted) Armazem.Buffer.Set(inv, bufferOn); // Set já envia a lista a todos

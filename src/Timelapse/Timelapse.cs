@@ -351,14 +351,7 @@ namespace WardensLogistics.Timelapse
             return Core.Pure.Protocol.HighestLeadingNumber(names);
         }
 
-        private static bool ValidCamera(string text)
-        {
-            var p = (text ?? "").Trim().Split(';');
-            if (p.Length < 8) return false;
-            for (int i = 0; i < 8; i++)
-                if (!float.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out _)) return false;
-            return true;
-        }
+        private static bool ValidCamera(string text) => Core.Pure.Protocol.TryParseCamera(text, out _);
 
         private void SaveSpot(Spot s)
         {
@@ -366,7 +359,7 @@ namespace WardensLogistics.Timelapse
             Files.WriteAtomic(Path.Combine(s.Folder, "camera.txt"), string.Join(";",
                 s.Position.x.ToString(ci), s.Position.y.ToString(ci), s.Position.z.ToString(ci),
                 s.Rotation.x.ToString(ci), s.Rotation.y.ToString(ci), s.Rotation.z.ToString(ci), s.Rotation.w.ToString(ci),
-                s.Fov.ToString(ci)));
+                s.Fov.ToString(ci)), ValidCamera);
         }
 
         private void LoadSpots()
@@ -377,15 +370,12 @@ namespace WardensLogistics.Timelapse
                 {
                     string text = Files.ReadWithBackup(Path.Combine(FolderOf(i), "camera.txt"), ValidCamera);
                     if (text == null) break; // câmeras são contíguas: 1, 2, 3...
-                    var p = text.Trim().Split(';');
-                    if (p.Length < 8) break;
-                    var ci = CultureInfo.InvariantCulture;
-                    float F(int k) => float.Parse(p[k], ci);
+                    if (!Core.Pure.Protocol.TryParseCamera(text, out var v)) break;
                     var spot = new Spot
                     {
-                        Position = new Vector3(F(0), F(1), F(2)),
-                        Rotation = new Quaternion(F(3), F(4), F(5), F(6)),
-                        Fov = F(7),
+                        Position = new Vector3(v[0], v[1], v[2]),
+                        Rotation = new Quaternion(v[3], v[4], v[5], v[6]),
+                        Fov = v[7],
                     };
                     if (!Attach(spot, i)) break;
                     _spots.Add(spot);

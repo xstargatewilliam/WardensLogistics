@@ -12,11 +12,21 @@ namespace WardensLogistics.Core
         /// <summary>Onde avisar problemas (o log do mod; nos testes, o console).</summary>
         public static System.Action<string> Warn;
 
-        public static void WriteAtomic(string path, string text)
+        /// <param name="isValid">
+        /// Se informado, o arquivo atual só vira ".bak" quando é válido; um principal
+        /// corrompido é substituído sem apagar o último ".bak" bom.
+        /// </param>
+        public static void WriteAtomic(string path, string text, System.Func<string, bool> isValid = null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp = path + ".tmp";
             File.WriteAllText(tmp, text);
+            if (File.Exists(path) && isValid != null && !SafeValid(path, isValid))
+            {
+                File.Delete(path); // corrompido: sai sem tocar no .bak
+                File.Move(tmp, path);
+                return;
+            }
             if (File.Exists(path))
             {
                 try { File.Replace(tmp, path, path + ".bak"); return; }
@@ -25,6 +35,12 @@ namespace WardensLogistics.Core
                 File.Delete(path);
             }
             File.Move(tmp, path);
+        }
+
+        private static bool SafeValid(string path, System.Func<string, bool> isValid)
+        {
+            try { return isValid(File.ReadAllText(path)); }
+            catch (IOException) { return false; }
         }
 
         /// <summary>
