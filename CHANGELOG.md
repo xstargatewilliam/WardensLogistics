@@ -1,5 +1,21 @@
 # Histórico de versões
 
+## 0.11.2 (confiabilidade)
+Correções da reauditoria da 0.11.1 (item a item em `docs/AUDITORIA-0.11.0.md`).
+- **Drones:** baú de pedido sem espaço livre continua recebendo os itens que ainda cabem nas pilhas abertas (antes, um item cheio fazia o baú parar de receber todos).
+- **Modo desinstalação:** drones e carrinho dos foguetes também voltam à regra original.
+- **Foguetes:** o carrinho segue a regra do anfitrião em multiplayer.
+- **Ajustes:** diminuir ou desligar pilhas mostra quantos inventários ficariam acima da capacidade e pede confirmação.
+- **Desinstalação segura:** só diz "seguro" quando conferiu o save inteiro; senão diz que não deu para conferir.
+- **Construir puxando dos baús:** a cobrança de diferença usa só os baús que estavam ao alcance e é ignorada depois de trocar de save.
+- **Guardar rápido:** uma leva por vez (K repetido espera a anterior).
+- **Buffer no multiplayer:** o convidado vê a lista oficial do anfitrião, inclusive quando o pedido é recusado.
+- **Atualizações do jogo:** se uma peça das pilhas ou do "puxar dos baús" não carregar, o módulo inteiro desliga em vez de funcionar pela metade.
+- **Arquivos:** a cópia `.bak` também recupera arquivos com conteúdo inválido; progressão migrada é gravada na hora.
+- **Timelapse:** câmera removida não volta; fotos nunca se sobrescrevem; recursos gráficos liberados.
+- **Mochila:** tirar um equipamento com muitos itens não trava mais (conta uma vez só).
+- **Testes automáticos** das regras puras na pasta `tests/`, rodando no GitHub a cada envio.
+
 ## 0.11.1 (confiabilidade)
 Versão só de correções, a partir de uma auditoria técnica da 0.11.0 (detalhes item a item em `docs/AUDITORIA-0.11.0.md`).
 - **Construir puxando dos baús:** se outro jogador tirar o item do baú no meio do caminho, o mod cobra a diferença em outro baú ou na mochila (antes a construção saía de graça).

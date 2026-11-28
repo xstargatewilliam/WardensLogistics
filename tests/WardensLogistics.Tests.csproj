@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Testes das regras puras do mod (pilhas, mensagens de rede, arquivos). Não usam nenhuma
+    DLL do jogo nem da Unity, então rodam em qualquer máquina e no GitHub Actions:
+      dotnet run (pasta tests)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../src/Core/Pure/*.cs" />
+    <Compile Include="../src/Core/Files.cs" />
+  </ItemGroup>
+</Project>

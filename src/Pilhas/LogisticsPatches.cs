@@ -56,13 +56,55 @@ namespace WardensLogistics.Pilhas
             {
                 if (_scope <= 0) return;
                 CurrentDemand = __instance; // o jogo pede o tamanho do baú de pedido antes de procurar fornecedores
-                if (!Stacks.CanStack(__instance)) return;
+                if (!Stacks.CanStack(__instance) || Stacks.UninstallMode) return; // modo desinstalação: conta original
                 var entity = __instance.GetLogisticEntity();
-                var groups = entity != null ? entity.GetDemandGroups() : null;
+                var groups = entity != null ? RoomyGroups(__instance, ____inventorySize, entity.GetDemandGroups()) : null;
                 int capacity = __instance.GetInsideWorldObjects().Count + Stacks.FreeItems(__instance, ____inventorySize, groups);
                 if (capacity > __result) __result = capacity;
             }
         }
+
+        /// <summary>
+        /// Itens pedidos que ainda cabem no baú. Sem espaço livre, só cabem os tipos com pilha
+        /// aberta incompleta: um baú com ferro 100/250 e titânio 250/250 continua recebendo
+        /// ferro (até 150) e deixa de pedir titânio. Assim a conta da logística não zera por
+        /// causa de um item cheio, nem promete espaço que não existe.
+        /// </summary>
+        private static HashSet<Group> RoomyGroups(Inventory inventory, int realSize, HashSet<Group> groups)
+        {
+            if (groups == null || groups.Count == 0) return groups;
+            var items = inventory.GetInsideWorldObjects();
+            if (Stacks.SlotsUsedCached(inventory.GetId(), items) < realSize) return groups; // há espaço para pilha nova
+            if (_roomyFrame != UnityEngine.Time.frameCount) { Roomy.Clear(); _roomyFrame = UnityEngine.Time.frameCount; }
+            if (Roomy.TryGetValue(inventory.GetId(), out var cached)) return cached;
+            var result = new HashSet<Group>();
+            foreach (var g in groups)
+                if (g != null && Stacks.PartialRoom(inventory.GetId(), new[] { g }) > 0) result.Add(g);
+            Roomy[inventory.GetId()] = result;
+            return result;
+        }
+
+        private static readonly Dictionary<int, HashSet<Group>> Roomy = new Dictionary<int, HashSet<Group>>();
+        private static int _roomyFrame = -1;
+
+        /// <summary>
+        /// Enquanto a logística procura entregas para um baú de pedido sem espaço livre, ele só
+        /// "pede" os itens que ainda cabem nas pilhas abertas (ver RoomyGroups).
+        /// </summary>
+        [HarmonyPatch(typeof(LogisticEntity), nameof(LogisticEntity.GetDemandGroups))]
+        private static class DemandGroupsPatch
+        {
+            private static void Postfix(LogisticEntity __instance, ref HashSet<Group> __result)
+            {
+                if (_scope <= 0 || CurrentDemand == null || __result == null || __result.Count == 0) return;
+                if (!Stacks.CanStack(CurrentDemand) || Stacks.UninstallMode) return;
+                if (CurrentDemand.GetLogisticEntity() != __instance) return;
+                __result = RoomyGroups(CurrentDemand, RealSize(CurrentDemand), __result);
+            }
+        }
+
+        private static readonly AccessTools.FieldRef<Inventory, int> RealSize =
+            AccessTools.FieldRefAccess<Inventory, int>("_inventorySize");
 
         [HarmonyPatch]
         private static class SetTasksPatch

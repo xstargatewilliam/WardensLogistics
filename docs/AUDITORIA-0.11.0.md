@@ -44,3 +44,32 @@ do mod **e** contra o código do próprio jogo (decompilado) antes de mexer. Cor
 9. Desinstalação com bases em mais de um planeta.
 10. Base com centenas de baús: FPS com o Raio-x ligado.
 11. Timelapse com 4 câmeras; pasta sem permissão.
+
+---
+
+# Resposta à reauditoria da 0.11.1
+
+Reauditoria estática do commit `1b2314c`. Correções na **0.11.2**.
+
+| ID | Situação | O que foi feito |
+|---|---|---|
+| WL-001 Crafting | Melhorado; limite do jogo | A compensação usa só os baús que estavam ao alcance na hora da construção e a mochila de quem construiu, e é ignorada se o save mudou. A dúvida sobre "lote parcialmente consumido" não procede: no servidor, a remoção por objetos é tudo ou nada (`Inventory.RemoveItems(ReadOnlyCollection)` confere todos antes de tirar qualquer um). Se o ingrediente não existe em lugar nenhum, a construção já aconteceu, como no jogo original, que também não espera a remoção. |
+| WL-002 Desintegrador | Mantido; no roteiro de teste | Mesma ordem do jogo original. |
+| WL-019 Patches dependentes | Corrigido | Patches agrupados em módulos. Se qualquer peça das pilhas falhar, as pilhas inteiras desligam (as peças que carregaram passam a seguir a regra original). Se "tem o ingrediente?" ou "tirar o ingrediente" falhar, "puxar dos baús" desliga inteiro. |
+| WL-020 Foguetes com regra local | Corrigido (bug confirmado) | O carrinho usa a regra efetiva (a do anfitrião). |
+| WL-021 Modo desinstalação incompleto | Corrigido (bug confirmado) | Capacidade virtual dos drones e carrinho dos foguetes voltam à regra original no modo desinstalação. |
+| WL-022 Reduzir pilhas sem aviso | Corrigido | Na aba Ajustes, diminuir a pilha ou desligar pilhas (geral, máquinas, otimizador, foguetes) conta os inventários que ficariam acima da capacidade e pede confirmação. Editar o arquivo `.cfg` à mão continua sem essa conferência. |
+| WL-023 "Seguro" sem dados | Corrigido | Três estados: seguro (save inteiro conferido), inseguro (lista) e "não deu para conferir" (dados indisponíveis ou convidado). |
+| WL-024 K repetido | Corrigido | Uma leva por vez; leva sem resposta encerra depois de 8 s. Mesmo antes, não havia duplicação: o servidor recusa transferir um item que já saiu da mochila. |
+| WL-025 Compensação fora da sessão | Corrigido | Ver WL-001. |
+| WL-026 Baú parava com espaço | Corrigido (bug confirmado) | Sem espaço livre, o baú só "pede" os itens que ainda cabem nas pilhas abertas, e a capacidade é calculada sobre esses. Ferro 100/250 + titânio 250/250 → recebe até 150 ferros e para de pedir titânio. |
+| WL-027 Buffer do convidado | Corrigido | O convidado não muda a própria lista: pede e espera a lista oficial, que o anfitrião devolve mesmo quando recusa. A oferta normal configurada pelo jogador num buffer continua valendo: é escolha dele. |
+| WL-028 Câmera ressuscitando | Corrigido (bug confirmado) | Remover a câmera apaga também o `.bak`. |
+| WL-029 Backup com conteúdo inválido | Corrigido | A leitura confere o conteúdo (número, lista de números, 8 números da câmera) e usa o `.bak` se o principal estiver inválido. |
+| WL-030 Fotos pendentes | Corrigido | A gravação nunca sobrescreve: se o nome existe, usa o próximo número livre. |
+| WL-031 Recursos gráficos | Corrigido | Textura e câmera destruídas ao trocar de resolução e ao descarregar. |
+| WL-032 Progressão migrada não gravada | Corrigido (bug confirmado) | Gravada no momento da migração. |
+| WL-033 Mochila O(n²) | Corrigido | Conta uma vez e atualiza a cada item retirado. |
+| WL-006 Política de compatibilidade | Mantido | Decisão do dono do projeto. |
+| Índice de estoque central, outros gargalos | 0.13 | Desempenho, sem risco ao save. |
+| Testes automatizados | Feito | `tests/`: 22 testes das regras puras (matemática das pilhas, incluindo conservação de itens e comparação com a versão antiga; mensagens de rede; limite de pedidos; numeração do timelapse; gravação atômica e recuperação pelo `.bak`). Rodam com `dotnet run` na pasta `tests` e no GitHub Actions a cada envio, sem nenhuma DLL do jogo. |

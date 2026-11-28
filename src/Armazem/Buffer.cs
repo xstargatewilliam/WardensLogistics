@@ -38,6 +38,9 @@ namespace WardensLogistics.Armazem
             return i < 0 ? name : (name.Remove(i, ContainerTools.BufferTag.Length)).Trim();
         }
 
+        /// <summary>A última marcação mudou algo (senão a lista não foi reenviada a ninguém).</summary>
+        public static bool LastSetChanged { get; private set; }
+
         /// <summary>O baú está marcado como buffer (independe de a função estar liberada).</summary>
         public static bool IsMarked(int inventoryId) => Marked.Contains(inventoryId);
 
@@ -57,20 +60,22 @@ namespace WardensLogistics.Armazem
         public static void Set(int inventoryId, bool on)
         {
             if (inventoryId <= 0) return;
-            bool changed = on ? Marked.Add(inventoryId) : Marked.Remove(inventoryId);
+            // Convidado não muda a própria lista: pede ao anfitrião e espera a lista oficial
+            // de volta. Se o pedido for recusado, nada muda na tela dele.
             if (!Core.Net.IsAuthority) { Core.Net.RequestBuffer(inventoryId, on); return; }
+            bool changed = on ? Marked.Add(inventoryId) : Marked.Remove(inventoryId);
+            LastSetChanged = changed;
             if (!changed) return;
             Save();
             Core.Net.BroadcastBuffers(Serialize());
         }
 
-        public static string Serialize() => string.Join(",", Marked);
+        public static string Serialize() => Core.Pure.Protocol.FormatIdList(Marked);
 
         public static void Deserialize(string list)
         {
             Marked.Clear();
-            foreach (var part in (list ?? "").Split(','))
-                if (int.TryParse(part.Trim(), out int id)) Marked.Add(id);
+            Marked.UnionWith(Core.Pure.Protocol.ParseIdList(list));
         }
 
         private static float _lastPrune;
@@ -100,7 +105,7 @@ namespace WardensLogistics.Armazem
             Marked.Clear();
             try
             {
-                var text = Core.Files.ReadWithBackup(FilePath());
+                var text = Core.Files.ReadWithBackup(FilePath(), Core.Files.IsIntList);
                 if (text != null) Deserialize(text);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }

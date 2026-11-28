@@ -127,7 +127,8 @@ namespace WardensLogistics.Armazem
                 ContainerIndex.Invalidate();
             }
             Buffer.Set(inv.GetId(), !on);
-            Game.Notify(Text.Get(on ? "tools.buffer_off" : "tools.buffer_on"));
+            if (!Net.IsAuthority) Game.Notify(Text.Get("tools.buffer_sent"));
+            else Game.Notify(Text.Get(on ? "tools.buffer_off" : "tools.buffer_on"));
         }
 
         /// <summary>O baú aberto é buffer? (para a legenda de atalhos)</summary>

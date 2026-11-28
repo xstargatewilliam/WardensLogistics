@@ -18,3 +18,5 @@ refs/*.dll
 # Caminho local do jogo (Windows)
 GamePath.props
 dist/
+tests/bin/
+tests/obj/

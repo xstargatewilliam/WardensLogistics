@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.11.1";
+        public const string Version = "0.11.2";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -87,6 +87,7 @@ namespace WardensLogistics
         {
             Log = Logger;
             Instance = this;
+            Files.Warn = m => Log.LogWarning(m);
 
             Language = Config.Bind("1. General", "Language", "auto",
                 "Idioma dos textos do mod. 'auto' segue o idioma do jogo. Outros: portuguese, english, spanish, french, german... " +
@@ -256,11 +257,37 @@ namespace WardensLogistics
                 catch (System.Exception e)
                 {
                     failed.Add(type.FullName);
-                    Log.LogError($"Patch {type.FullName} failed (game update?). That feature is off: {e.GetBaseException().Message}");
+                    string module = ModuleOf(type);
+                    if (module != null) BrokenModules.Add(module);
+                    Log.LogError($"Patch {type.FullName} failed (game update?). Module '{module ?? "-"}' is off: {e.GetBaseException().Message}");
                 }
             }
             PatchFailures = failed;
-            Log.LogInfo($"Patches: {ok} applied, {failed.Count} failed.");
+            Log.LogInfo($"Patches: {ok} applied, {failed.Count} failed." +
+                (BrokenModules.Count > 0 ? $" Modules off: {string.Join(", ", BrokenModules)}." : ""));
+        }
+
+        /// <summary>
+        /// Módulos que só funcionam com todas as peças: se uma falha, o módulo inteiro desliga
+        /// (as peças que funcionaram passam a deixar o jogo seguir a regra original).
+        /// - Pilhas: capacidade, carga do save, tela, drones e foguetes andam juntos; tela
+        ///   empilhada com capacidade original (ou o contrário) seria pior que nada.
+        /// - Puxar dos baús: "tem o ingrediente?" e "tirar o ingrediente" andam juntos; só a
+        ///   primeira funcionando deixaria construir de graça.
+        /// </summary>
+        public const string ModuleStacks = "stacks", ModulePull = "pull";
+
+        internal static readonly System.Collections.Generic.HashSet<string> BrokenModules = new System.Collections.Generic.HashSet<string>();
+
+        internal static bool ModuleOk(string module) => !BrokenModules.Contains(module);
+
+        private static string ModuleOf(System.Type type)
+        {
+            var outer = type;
+            while (outer.DeclaringType != null) outer = outer.DeclaringType;
+            if (outer.Namespace == "WardensLogistics.Pilhas") return ModuleStacks;
+            if (outer == typeof(Armazem.PullFromContainers)) return ModulePull;
+            return null;
         }
 
         /// <summary>Classes de patch que não puderam ser aplicadas (mostradas em Ajustes).</summary>

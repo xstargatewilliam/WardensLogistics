@@ -89,7 +89,11 @@ namespace WardensLogistics.Core
             int tier = fraction < 1f / 3f ? Mathf.CeilToInt(configured * 0.1f)
                      : fraction < 2f / 3f ? Mathf.CeilToInt(configured * 0.4f)
                      : configured;
-            if (_floor <= 0 && SaveAlreadyStacked()) _floor = configured; // save de antes da progressão
+            if (_floor <= 0 && SaveAlreadyStacked())
+            {
+                _floor = configured; // save de antes da progressão
+                SaveFloor();         // grava já: esvaziar os baús depois não pode encolher as pilhas
+            }
             tier = Mathf.Max(tier, _floor);
             if (tier > _floor) { _floor = tier; SaveFloor(); }
 
@@ -159,7 +163,7 @@ namespace WardensLogistics.Core
         {
             try
             {
-                var text = Files.ReadWithBackup(FloorFile());
+                var text = Files.ReadWithBackup(FloorFile(), Files.IsInt);
                 return text != null && int.TryParse(text.Trim(), out int v) ? v : 0;
             }
             catch { return 0; }

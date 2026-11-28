@@ -468,6 +468,13 @@ namespace WardensLogistics.Logistica
 
         private static void SettingRow(BepInEx.Configuration.ConfigEntryBase entry)
         {
+            if (_pendingEntry == entry)
+            {
+                var warn = Ui.Row(_content, 12f);
+                Paragraph(warn, Text.Get("set.shrink_warn", _pendingAffected), 15f, Warning, 760f);
+                SmallButton(warn, Text.Get("set.confirm"), false, () => { var e = _pendingEntry; var v = _pendingValue; _pendingEntry = null; e.BoxedValue = v; Changed(); });
+                SmallButton(warn, Text.Get("set.cancel"), false, () => { _pendingEntry = null; Rebuild(true); });
+            }
             var row = Ui.Row(_content, 12f);
             var texts = Ui.NewChild("Texts", row);
             var v = texts.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -483,12 +490,12 @@ namespace WardensLogistics.Logistica
             object value = entry.BoxedValue;
             if (value is bool b)
             {
-                SmallButton(controls, Text.Get(b ? "set.on" : "set.off"), b, () => { entry.BoxedValue = !b; Changed(); }, 90f);
+                SmallButton(controls, Text.Get(b ? "set.on" : "set.off"), b, () => Guarded(entry, !b), 90f);
             }
             else if (value is int i)
             {
                 int step = i >= 1000 ? 100 : i >= 100 ? 10 : 1;
-                SmallButton(controls, "−", false, () => { entry.BoxedValue = Mathf.Max(0, i - step); Changed(); }, 22f);
+                SmallButton(controls, "−", false, () => Guarded(entry, Mathf.Max(0, i - step)), 22f);
                 ValueLabel(controls, i.ToString());
                 SmallButton(controls, "+", false, () => { entry.BoxedValue = i + step; Changed(); }, 22f);
             }
@@ -516,6 +523,57 @@ namespace WardensLogistics.Logistica
                 ValueLabel(controls, string.IsNullOrEmpty(text) ? "—" : text);
                 Ui.Label(controls, Text.Get("set.file_only"), 12f, Muted);
             }
+        }
+
+        private static BepInEx.Configuration.ConfigEntryBase _pendingEntry;
+        private static object _pendingValue;
+        private static int _pendingAffected;
+
+        /// <summary>
+        /// Opções que diminuem a capacidade (desligar pilhas, pilha menor, desligar pilhas em
+        /// máquinas/foguetes/otimizador). Antes de aplicar, conta os inventários que ficariam
+        /// acima da capacidade; se houver algum, pede confirmação. Nada é apagado: esses
+        /// inventários só param de receber itens até serem esvaziados.
+        /// </summary>
+        private static void Guarded(BepInEx.Configuration.ConfigEntryBase entry, object newValue)
+        {
+            int affected = 0;
+            bool shrinks =
+                (entry == Plugin.StackEnabled && newValue is bool on && !on) ||
+                (entry == Plugin.StackSize && newValue is int size && size < (int)entry.BoxedValue) ||
+                ((entry == Plugin.StackMachines || entry == Plugin.StackOptimizer || entry == Plugin.StackRockets) && newValue is bool m && !m);
+            if (shrinks) affected = CountOverAfter(entry, newValue);
+            if (affected > 0)
+            {
+                _pendingEntry = entry;
+                _pendingValue = newValue;
+                _pendingAffected = affected;
+                Rebuild(true);
+                return;
+            }
+            entry.BoxedValue = newValue;
+            Changed();
+        }
+
+        private static int CountOverAfter(BepInEx.Configuration.ConfigEntryBase entry, object newValue)
+        {
+            int newSize = entry == Plugin.StackSize ? Mathf.Max(1, (int)newValue) : 1; // desligar = 1 por espaço
+            if (entry == Plugin.StackSize && newSize > Pilhas.Stacks.StackSize) return 0;
+            var all = InventoriesHandler.Instance != null ? InventoriesHandler.Instance.GetAllInventories() : null;
+            if (all == null) return 0;
+            int n = 0;
+            foreach (var inv in all.Values)
+            {
+                if (inv == null || !Pilhas.Stacks.CanStack(inv)) continue;
+                int id = inv.GetId();
+                if (entry == Plugin.StackMachines && !Pilhas.Stacks.IsMachine(id)) continue;
+                if (entry == Plugin.StackOptimizer && !Pilhas.Stacks.IsOptimizer(id)) continue;
+                if (entry == Plugin.StackRockets && !Pilhas.Stacks.IsRocket(id)) continue;
+                var items = inv.GetInsideWorldObjects();
+                if (items.Count <= inv.GetSize()) continue;
+                if (Pilhas.Stacks.SlotsUsedWith(items, newSize) > inv.GetSize()) n++;
+            }
+            return n;
         }
 
         private static void ValueLabel(Transform parent, string text)
@@ -599,11 +657,13 @@ namespace WardensLogistics.Logistica
                     othersExcess += count - size;
                 }
             bool partialView = Core.Net.IsGuest; // convidado só conhece parte dos inventários
+            bool verified = all != null && !partialView;
 
             if (over.Count == 0 && backpackExcess <= 0 && others == 0 && huge == 0)
             {
-                Paragraph(_content, Text.Get("un.safe"), 16f, Ok);
-                if (partialView) Paragraph(_content, Text.Get("un.guest"), 14f, Muted);
+                // Três estados: seguro (save inteiro conferido), ou não dá para garantir.
+                if (verified) Paragraph(_content, Text.Get("un.safe"), 16f, Ok);
+                else Paragraph(_content, Text.Get(partialView ? "un.guest" : "un.unverified"), 16f, Warning);
                 return;
             }
 
@@ -613,7 +673,7 @@ namespace WardensLogistics.Logistica
             if (backpackExcess > 0) Paragraph(_content, Text.Get("un.backpack", backpackExcess), 16f, Warning);
             if (others > 0) Paragraph(_content, Text.Get("un.other_inv", others, othersExcess), 16f, Warning);
             if (huge > 0) Paragraph(_content, Text.Get("un.big", huge), 16f, Critical);
-            if (partialView) Paragraph(_content, Text.Get("un.guest"), 14f, Muted);
+            if (!verified) Paragraph(_content, Text.Get(partialView ? "un.guest" : "un.unverified"), 14f, Muted);
 
             if (over.Count > 0)
             {

@@ -96,6 +96,7 @@ namespace WardensLogistics.Pilhas
             {
                 Stacks.ResetAll();
                 Core.Net.ResetSession();
+                Armazem.PullFromContainers.Session++;
             }
         }
 
@@ -111,14 +112,19 @@ namespace WardensLogistics.Pilhas
             {
                 if (!Stacks.CanStack(____inventoryId)) return true;
                 var dropped = new List<WorldObject>();
-                while (____worldObjectsInInventory.Count > 0 && Stacks.SlotsUsed(____worldObjectsInInventory) > ____inventorySize)
+                // Conta as pilhas uma vez e já sabe quantos itens do fim precisam sair (sem recontar a cada item).
+                var keys = new List<string>(____worldObjectsInInventory.Count);
+                foreach (var item in ____worldObjectsInInventory) keys.Add(item != null ? Stacks.Key(item) : null);
+                int toDrop = Core.Pure.StackMath.DropUntilFits(keys, Stacks.StackSize, ____inventorySize);
+                for (int i = 0; i < toDrop && ____worldObjectsInInventory.Count > 0; i++)
                 {
                     int last = ____worldObjectsInInventory.Count - 1;
                     var wo = ____worldObjectsInInventory[last];
                     ____worldObjectsInInventory.RemoveAt(last);
                     dropped.Add(wo);
-                    if (!removeOnly) WorldObjectsHandler.Instance.DropOnFloor(wo, dropPosition);
+                    if (!removeOnly && wo != null) WorldObjectsHandler.Instance.DropOnFloor(wo, dropPosition);
                 }
+                Stacks.Invalidate(____inventoryId);
                 __result = dropped;
                 return false;
             }

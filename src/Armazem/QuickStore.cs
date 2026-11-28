@@ -105,8 +105,29 @@ namespace WardensLogistics.Armazem
             }
         }
 
+        private static Batch _running;
+        private static float _runningSince;
+        private const float BatchTimeout = 8f;
+
+        /// <summary>
+        /// Só uma leva por vez: apertar K de novo antes de o servidor responder não envia os
+        /// mesmos itens outra vez. Se alguma resposta nunca chegar (queda de conexão), a leva
+        /// é dada como encerrada depois de alguns segundos.
+        /// </summary>
+        private static bool Busy()
+        {
+            if (_running == null) return false;
+            if (_running.Pending <= 0 || UnityEngine.Time.unscaledTime - _runningSince > BatchTimeout)
+            {
+                _running = null;
+                return false;
+            }
+            return true;
+        }
+
         private static void StoreInto(List<Target> targets, string emptyKey)
         {
+            if (Busy()) { Game.Notify(Text.Get("store.busy")); return; }
             var batch = new Batch { EmptyKey = emptyKey };
             var backpack = Game.Backpack;
             var handler = InventoriesHandler.Instance;
@@ -137,6 +158,7 @@ namespace WardensLogistics.Armazem
                 }
             }
             batch.Sealed = true;
+            if (batch.Pending > 0) { _running = batch; _runningSince = UnityEngine.Time.unscaledTime; }
             batch.TryFinish(); // nada enviado: avisa na hora
         }
 

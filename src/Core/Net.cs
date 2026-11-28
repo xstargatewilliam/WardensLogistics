@@ -132,7 +132,6 @@ namespace WardensLogistics.Core
 
         private static int EffectiveStack() => Pilhas.Stacks.Enabled ? Pilhas.Stacks.StackSize : 0;
 
-        private static string Flag(bool b) => b ? "1" : "0";
 
         private static void HostTick(NetworkManager nm)
         {
@@ -160,19 +159,21 @@ namespace WardensLogistics.Core
             WithMod.RemoveWhere(id => !connected.Contains(id));
         }
 
-        private static string Welcome() =>
-            $"W|{Plugin.Version}|{EffectiveStack()}|{Flag(Plugin.StackMachines.Value)}|{Flag(Plugin.StackOptimizer.Value)}|" +
-            $"{Flag(Plugin.StackRockets.Value)}|{Flag(Plugin.UninstallMode.Value)}";
+        private static string Welcome() => Pure.Protocol.FormatWelcome(new Pure.Protocol.Welcome
+        {
+            Version = Plugin.Version,
+            StackSize = EffectiveStack(),
+            Machines = Plugin.StackMachines.Value,
+            Optimizer = Plugin.StackOptimizer.Value,
+            Rockets = Plugin.StackRockets.Value,
+            Uninstall = Plugin.UninstallMode.Value,
+        });
 
         /// <summary>Limite de pedidos por convidado, para um cliente com defeito não encher o disco do anfitrião.</summary>
         private static bool Allow(ulong sender)
         {
             if (!Requests.TryGetValue(sender, out var q)) Requests[sender] = q = new Queue<float>();
-            float now = Time.unscaledTime;
-            while (q.Count > 0 && now - q.Peek() > RequestWindowSeconds) q.Dequeue();
-            if (q.Count >= MaxRequestsPerWindow) return false;
-            q.Enqueue(now);
-            return true;
+            return Pure.Protocol.RateAllow(q, Time.unscaledTime, RequestWindowSeconds, MaxRequestsPerWindow);
         }
 
         /// <summary>Manda a lista de buffers a todos os convidados com o mod.</summary>
@@ -246,29 +247,26 @@ namespace WardensLogistics.Core
                         break;
                     case "W" when !server && sender == NetworkManager.ServerClientId: // anfitrião responde
                     {
-                        if (p.Length < 3 || !int.TryParse(p[2], out int stack) || stack < 0) break;
+                        if (!Pure.Protocol.TryParseWelcome(message, Pilhas.Stacks.MaxStackSize, out var w)) break;
                         bool firstAnswer = !_hostAnswered;
                         _hostAnswered = true;
-                        HostRules = new Rules
-                        {
-                            StackSize = Mathf.Min(stack, Pilhas.Stacks.MaxStackSize),
-                            Machines = p.Length > 3 ? p[3] == "1" : true,
-                            Optimizer = p.Length > 4 ? p[4] == "1" : true,
-                            Rockets = p.Length > 5 ? p[5] == "1" : true,
-                            Uninstall = p.Length > 6 && p[6] == "1",
-                        };
-                        if (firstAnswer && p[1] != Plugin.Version)
-                            Game.Notify(Text.Get("net.version_mismatch", Plugin.Version, p[1]), null, 8f);
+                        HostRules = new Rules { StackSize = w.StackSize, Machines = w.Machines, Optimizer = w.Optimizer, Rockets = w.Rockets, Uninstall = w.Uninstall };
+                        if (firstAnswer && w.Version != Plugin.Version)
+                            Game.Notify(Text.Get("net.version_mismatch", Plugin.Version, w.Version), null, 8f);
                         break;
                     }
                     case "B" when server: // convidado marca/desmarca buffer
                     {
                         // Só de quem se apresentou, dentro do limite de pedidos, para um baú que existe.
-                        if (!WithMod.Contains(sender) || !Allow(sender)) break;
-                        if (p.Length < 3 || !int.TryParse(p[1], out int inv) || (p[2] != "0" && p[2] != "1")) break;
-                        var inventory = InventoriesHandler.Instance != null ? InventoriesHandler.Instance.GetInventoryById(inv) : null;
-                        if (inventory == null || ContainerIndex.Find(inventory) == null) break;
-                        Armazem.Buffer.Set(inv, p[2] == "1");
+                        // Aceito ou recusado, o convidado recebe a lista oficial de volta.
+                        if (!WithMod.Contains(sender)) break;
+                        int inv = 0;
+                        bool bufferOn = false;
+                        bool accepted = Allow(sender) && Pure.Protocol.TryParseBufferRequest(message, out inv, out bufferOn)
+                            && InventoriesHandler.Instance != null && InventoriesHandler.Instance.GetInventoryById(inv) is Inventory inventory
+                            && ContainerIndex.Find(inventory) != null;
+                        if (accepted) Armazem.Buffer.Set(inv, bufferOn); // Set já envia a lista a todos
+                        if (!accepted || !Armazem.Buffer.LastSetChanged) Send(sender, "S|" + Armazem.Buffer.Serialize());
                         break;
                     }
                     case "S" when !server && sender == NetworkManager.ServerClientId: // lista de buffers do anfitrião

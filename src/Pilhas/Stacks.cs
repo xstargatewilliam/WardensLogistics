@@ -62,6 +62,7 @@ namespace WardensLogistics.Pilhas
         {
             get
             {
+                if (!Plugin.ModuleOk(Plugin.ModuleStacks)) return false; // alguma peça das pilhas não carregou: regra original
                 var rules = Core.Net.HostRules;
                 if (rules != null) return rules.StackSize > 1;
                 if (Core.Net.IsGuest) return false; // convidado sem regras do anfitrião: regra original
@@ -81,7 +82,8 @@ namespace WardensLogistics.Pilhas
 
         private static bool StackMachines => Core.Net.HostRules?.Machines ?? Plugin.StackMachines.Value;
         private static bool StackOptimizer => Core.Net.HostRules?.Optimizer ?? Plugin.StackOptimizer.Value;
-        private static bool StackRockets => Core.Net.HostRules?.Rockets ?? Plugin.StackRockets.Value;
+        /// <summary>Regra efetiva dos foguetes (a do anfitrião, em multiplayer).</summary>
+        public static bool StackRockets => Core.Net.HostRules?.Rockets ?? Plugin.StackRockets.Value;
 
         /// <summary>
         /// Modo desinstalação: nada novo entra num inventário que já passou da capacidade
@@ -103,6 +105,18 @@ namespace WardensLogistics.Pilhas
             Snapshots.Clear();
             _backpackId = -1;
             _backpackFrame = -1;
+        }
+
+        public static bool IsMachine(int id) => MachineInventories.Contains(id);
+        public static bool IsOptimizer(int id) => OptimizerInventories.Contains(id);
+        public static bool IsRocket(int id) => RocketInventories.Contains(id);
+
+        /// <summary>Espaços ocupados com outro tamanho de pilha (para avaliar uma mudança de configuração).</summary>
+        public static int SlotsUsedWith(IList<WorldObject> items, int stackSize)
+        {
+            var keys = new List<string>(items.Count);
+            foreach (var wo in items) if (wo != null) keys.Add(Key(wo));
+            return Core.Pure.StackMath.Slots(keys, stackSize);
         }
 
         /// <summary>O conteúdo do inventário mudou: a contagem guardada deixa de valer.</summary>
@@ -290,7 +304,7 @@ namespace WardensLogistics.Pilhas
             {
                 if (g == null) continue;
                 snap.Counts.TryGetValue(g.GetId(), out int n);
-                int room = n % size == 0 ? 0 : size - n % size;
+                int room = Core.Pure.StackMath.Room(n, size);
                 if (room < min) min = room;
             }
             return min == int.MaxValue ? 0 : min;
@@ -306,7 +320,7 @@ namespace WardensLogistics.Pilhas
             {
                 if (g == null) continue;
                 snap.Counts.TryGetValue(g.GetId(), out int n);
-                int room = n % size == 0 ? 0 : size - n % size;
+                int room = Core.Pure.StackMath.Room(n, size);
                 if (room > max) max = room;
             }
             return max;
@@ -314,9 +328,7 @@ namespace WardensLogistics.Pilhas
 
         private static void Count(Dictionary<string, int> counts, string key, int size, ref int slots)
         {
-            counts.TryGetValue(key, out int n);
-            if (n % size == 0) slots++; // este item abre uma pilha nova
-            counts[key] = n + 1;
+            if (Core.Pure.StackMath.Add(counts, key, size)) slots++; // este item abre uma pilha nova
         }
 
         /// <summary>

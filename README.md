@@ -90,13 +90,22 @@ Ou crie um `GamePath.props` (ignorado pelo git) com `<Project><PropertyGroup><Ga
 1. Copie para `refs/`: `mscorlib`, `System`, `System.Core`, `netstandard`, `Assembly-CSharp`, `Assembly-CSharp-firstpass`, `UnityEngine`, `UnityEngine.CoreModule`, `UnityEngine.IMGUIModule`, `UnityEngine.TextRenderingModule`, `UnityEngine.UI`, `UnityEngine.UIModule`, `UnityEngine.InputLegacyModule`, `UnityEngine.PhysicsModule`, `Unity.InputSystem`, `Unity.Netcode.Runtime`, `Unity.TextMeshPro` (de `Planet Crafter_Data\Managed`) e `BepInEx`, `0Harmony` (de `BepInEx\core`).
 2. Rode `./build.sh`. A DLL sai em `bin/WardensLogistics.dll`.
 
+## Testes
+
+As regras que não dependem do jogo (matemática das pilhas, mensagens entre jogadores, gravação de arquivos) têm testes automáticos em `tests/`. Rodam sem nenhuma DLL do jogo:
+```
+dotnet run --project tests
+```
+O GitHub roda os mesmos testes a cada envio (aba Actions). O que depende do jogo segue o roteiro manual em `docs/AUDITORIA-0.11.0.md`.
+
 ## Estrutura
 
 ```
 src/
   Plugin.cs          ponto de entrada e configuração
   Input.cs           todos os atalhos
-  Core/              índice de baús, textos/idiomas, acesso ao jogo, rastreamento
+  Core/              índice de baús, textos/idiomas, acesso ao jogo, rede, arquivos
+  Core/Pure/         regras sem dependência do jogo (testadas em tests/)
   Armazem/           guardar rápido, depositar, puxar dos baús
   Busca/             onde está meu item, caixa de busca, marcadores
   Logistica/         raio-x da logística de drones

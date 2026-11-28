@@ -32,7 +32,7 @@ namespace WardensLogistics.Armazem
         private static int _countsFrame = -1;
         private static readonly Dictionary<Group, int> Counts = new Dictionary<Group, int>();
 
-        private static bool Active => Plugin.PullEnabled.Value && _guard == 0 && !Game.FreeCraft && Progress.Unlocked(Progress.Feature.Pull);
+        private static bool Active => Plugin.PullEnabled.Value && Plugin.ModuleOk(Plugin.ModulePull) && _guard == 0 && !Game.FreeCraft && Progress.Unlocked(Progress.Feature.Pull);
 
         public static void Toggle()
         {
@@ -89,7 +89,17 @@ namespace WardensLogistics.Armazem
         /// caminho), a construção já aconteceu: o mod cobra a diferença procurando o mesmo
         /// item em outro baú próximo e, por último, na mochila. Assim nada sai de graça.
         /// </summary>
-        private static void RemoveFromContainer(Inventory source, List<WorldObject> items, bool destroy, int retriesLeft)
+        /// <summary>Muda a cada save carregado: respostas atrasadas de outro mundo são ignoradas.</summary>
+        internal static int Session;
+
+        private sealed class Operation
+        {
+            public int Session;
+            public List<ContainerEntry> Containers;
+            public Inventory Backpack;
+        }
+
+        private static void RemoveFromContainer(Operation op, Inventory source, List<WorldObject> items, bool destroy, int retriesLeft)
         {
             int invId = source.GetId();
             var groups = new List<Group>(items.Count);
@@ -97,18 +107,19 @@ namespace WardensLogistics.Armazem
             InventoriesHandler.Instance.RemoveItemsFromInventory(items.AsReadOnly(), source, destroy, displayInformation: true, ok =>
             {
                 if (Trace.On) Plugin.Log.LogInfo($"[Pull] Server reply for container {invId} ({items.Count} item(s)): success={ok} | {Trace.State()}");
-                if (!ok) Compensate(groups, destroy, retriesLeft);
+                if (!ok) Compensate(op, groups, destroy, retriesLeft);
             });
         }
 
-        private static void Compensate(List<Group> groups, bool destroy, int retriesLeft)
+        private static void Compensate(Operation op, List<Group> groups, bool destroy, int retriesLeft)
         {
+            if (op.Session != Session) return; // outro save: não mexe em nada
             try
             {
                 var plan = new Dictionary<Inventory, List<WorldObject>>();
                 var taken = new HashSet<WorldObject>();
                 var missing = new List<Group>();
-                var containers = retriesLeft > 0 ? ContainerIndex.Nearby(Plugin.PullRadius) : new List<ContainerEntry>();
+                var containers = retriesLeft > 0 ? op.Containers : new List<ContainerEntry>();
                 foreach (var g in groups)
                 {
                     WorldObject found = null;
@@ -127,10 +138,12 @@ namespace WardensLogistics.Armazem
                 _guard++;
                 try
                 {
-                    foreach (var pair in plan) RemoveFromContainer(pair.Key, pair.Value, destroy, retriesLeft - 1);
-                    // O que não está em nenhum baú sai da mochila (o servidor tira o que houver).
-                    if (missing.Count > 0 && Game.Backpack != null)
-                        InventoriesHandler.Instance.RemoveItemsFromInventory(missing, Game.Backpack, destroy, displayInformation: true);
+                    foreach (var pair in plan) RemoveFromContainer(op, pair.Key, pair.Value, destroy, retriesLeft - 1);
+                    // O que não está em nenhum baú sai da mochila de quem construiu (o servidor tira o que houver).
+                    if (missing.Count > 0 && op.Backpack != null)
+                        InventoriesHandler.Instance.RemoveItemsFromInventory(missing, op.Backpack, destroy, displayInformation: true,
+                            ok => Plugin.Log.LogWarning($"[Pull] Charged {missing.Count} missing ingredient(s) to the backpack: success={ok}. " +
+                                "If something was not found anywhere, the build already happened (the base game does not wait for the removal either)."));
                 }
                 finally { _guard--; }
                 Plugin.Log.LogWarning($"[Pull] A container refused the removal (someone took the items first). Charged {taken.Count} from other containers, {missing.Count} from the backpack.");
@@ -187,8 +200,11 @@ namespace WardensLogistics.Armazem
                 _guard++;
                 try
                 {
+                    // A compensação, se precisar, só usa os baús que estavam ao alcance na hora da
+                    // construção e só vale nesta mesma sessão de jogo.
+                    var op = new Operation { Session = Session, Containers = containers, Backpack = inventory };
                     foreach (var pair in plan)
-                        RemoveFromContainer(pair.Key, pair.Value, destroy, retriesLeft: 2);
+                        RemoveFromContainer(op, pair.Key, pair.Value, destroy, retriesLeft: 2);
                 }
                 finally { _guard--; }
 

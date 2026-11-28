@@ -16,24 +16,24 @@ namespace WardensLogistics.Pilhas
         {
             handled = false;
             if (change < 1 || cart == null || group == null || slots <= 0) return true;
-            int size = Stacks.StackSize;
-            int used = 0;
+            var quantities = new List<int>(cart.Count + 1);
             bool seen = false;
             foreach (var kv in cart)
             {
                 int n = kv.Value;
                 if (kv.Key == group) { n += change; seen = true; }
-                used += (n + size - 1) / size;
+                quantities.Add(n);
             }
-            if (!seen) used += (change + size - 1) / size;
+            if (!seen) quantities.Add(change);
             handled = true;
-            return used <= slots;
+            return Core.Pure.StackMath.CartFits(quantities, Stacks.StackSize, slots);
         }
 
         private static bool Before(ref int inventorySize, Dictionary<Group, int> cart, Group group, int change, ref int __state)
         {
             __state = -1;
-            if (!Stacks.Enabled || !Plugin.StackRockets.Value || inventorySize <= 0) return true;
+            // Regras efetivas (as do anfitrião em multiplayer); no modo desinstalação, o carrinho volta à regra original.
+            if (!Stacks.Enabled || !Stacks.StackRockets || Stacks.UninstallMode || inventorySize <= 0) return true;
             if (!Allow(cart, group, change, inventorySize, out bool handled)) return false;
             if (!handled) return true;
             __state = inventorySize;
@@ -68,7 +68,7 @@ namespace WardensLogistics.Pilhas
         {
             private static void Postfix(UiWindowInterplanetaryExchange __instance, int ____inventorySize, Dictionary<Group, int> ____groupsWithNumber)
             {
-                if (!Stacks.Enabled || !Plugin.StackRockets.Value || ____groupsWithNumber == null) return;
+                if (!Stacks.Enabled || !Stacks.StackRockets || Stacks.UninstallMode || ____groupsWithNumber == null) return;
                 var text = __instance.textInventorySpace;
                 if (text == null) return;
                 int size = Stacks.StackSize, items = 0, slots = 0;

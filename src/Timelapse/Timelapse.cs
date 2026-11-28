@@ -91,7 +91,7 @@ namespace WardensLogistics.Timelapse
             if (_instance == null || _instance._spots.Count == 0) return;
             var spot = _instance._spots[_instance._spots.Count - 1];
             _instance._spots.RemoveAt(_instance._spots.Count - 1);
-            try { File.Delete(Path.Combine(spot.Folder, "camera.txt")); }
+            try { Files.DeleteWithBackup(Path.Combine(spot.Folder, "camera.txt")); }
             catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
             Game.Notify(Text.Get("tl.removed", _instance._spots.Count), null, 4f);
         }
@@ -141,6 +141,12 @@ namespace WardensLogistics.Timelapse
             foreach (var spot in _spots) _queue.Enqueue(new KeyValuePair<Spot, string>(spot, suffix));
         }
 
+        private void OnDestroy()
+        {
+            if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
+            if (_camera != null) { Destroy(_camera.gameObject); _camera = null; }
+        }
+
         private static float Interval => Mathf.Max(0.5f, Plugin.TimelapseMinutes.Value) * 60f;
 
         /// <summary>Quantas etapas de terraformação (de todas as medidas) o planeta já alcançou; -1 se ainda não dá para saber.</summary>
@@ -169,7 +175,7 @@ namespace WardensLogistics.Timelapse
 
             if (_rt == null || _rt.width != w || _rt.height != h)
             {
-                if (_rt != null) _rt.Release();
+                if (_rt != null) { _rt.Release(); Destroy(_rt); }
                 _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
             }
             if (_camera == null)
@@ -219,7 +225,8 @@ namespace WardensLogistics.Timelapse
             }
 
             spot.Index++;
-            string file = Path.Combine(spot.Folder, $"{spot.Index:00000}_{TerraIndex()}{suffix}.png");
+            int index = spot.Index;
+            string name = $"_{TerraIndex()}{suffix}.png";
             bool first = spot.Index == 1;
             string folder = spot.Folder;
             Interlocked.Increment(ref _encoding);
@@ -228,8 +235,20 @@ namespace WardensLogistics.Timelapse
                 try
                 {
                     byte[] png = ImageConversion.EncodeArrayToPNG(raw, format, (uint)w, (uint)h);
-                    File.WriteAllBytes(file, png);
-                    if (Plugin.DebugLog.Value) Plugin.Log.LogInfo("[Timelapse] " + file);
+                    // Nunca sobrescreve: se o nome já existe (foto ainda sendo gravada de uma
+                    // câmera recriada, por exemplo), usa o próximo número livre.
+                    for (int tries = 0; tries < 1000; tries++, index++)
+                    {
+                        string file = Path.Combine(folder, $"{index:00000}{name}");
+                        try
+                        {
+                            using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
+                                fs.Write(png, 0, png.Length);
+                            if (Plugin.DebugLog.Value) Plugin.Log.LogInfo("[Timelapse] " + file);
+                            break;
+                        }
+                        catch (IOException) when (File.Exists(file)) { /* ocupado: tenta o próximo número */ }
+                    }
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] write: " + e.Message); }
                 finally { Interlocked.Decrement(ref _encoding); }
@@ -327,15 +346,18 @@ namespace WardensLogistics.Timelapse
         /// </summary>
         private static int HighestIndex(string folder)
         {
-            int max = 0;
-            foreach (var path in Directory.GetFiles(folder, "*.png"))
-            {
-                string name = Path.GetFileNameWithoutExtension(path);
-                int end = 0;
-                while (end < name.Length && char.IsDigit(name[end])) end++;
-                if (end > 0 && int.TryParse(name.Substring(0, end), out int n) && n > max) max = n;
-            }
-            return max;
+            var names = new List<string>();
+            foreach (var path in Directory.GetFiles(folder, "*.png")) names.Add(Path.GetFileNameWithoutExtension(path));
+            return Core.Pure.Protocol.HighestLeadingNumber(names);
+        }
+
+        private static bool ValidCamera(string text)
+        {
+            var p = (text ?? "").Trim().Split(';');
+            if (p.Length < 8) return false;
+            for (int i = 0; i < 8; i++)
+                if (!float.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out _)) return false;
+            return true;
         }
 
         private void SaveSpot(Spot s)
@@ -353,7 +375,7 @@ namespace WardensLogistics.Timelapse
             {
                 try
                 {
-                    string text = Files.ReadWithBackup(Path.Combine(FolderOf(i), "camera.txt"));
+                    string text = Files.ReadWithBackup(Path.Combine(FolderOf(i), "camera.txt"), ValidCamera);
                     if (text == null) break; // câmeras são contíguas: 1, 2, 3...
                     var p = text.Trim().Split(';');
                     if (p.Length < 8) break;

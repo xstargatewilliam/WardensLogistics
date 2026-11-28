@@ -13,7 +13,7 @@ aplicada à sua base.
 
 Página no Nexus: https://www.nexusmods.com/planetcrafter/mods/269
 
-## Estado (0.11.1)
+## Estado (0.11.2)
 
 | Módulo | Situação |
 |---|---|
@@ -35,6 +35,7 @@ Funções novas congeladas até a beta. Ordem:
 | Versão | Conteúdo |
 |---|---|
 | 0.11.1 | Integridade: correções da auditoria (feito) |
+| 0.11.2 | Correções da reauditoria e testes automáticos das regras puras (feito) |
 | 0.12 | Testes do roteiro em `docs/AUDITORIA-0.11.0.md`, com foco em multiplayer e saves |
 | 0.13 | Desempenho: índice de baús incremental, produção por planeta, contadores agrupados |
 | 0.14 | Logística inteligente: estoque mínimo/máximo, setores, gargalos de autocrafter, previsão de consumo, modelos de configuração |
