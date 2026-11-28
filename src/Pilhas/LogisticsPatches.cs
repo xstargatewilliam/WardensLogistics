@@ -40,10 +40,6 @@ namespace WardensLogistics.Pilhas
         /// <summary>Baú de pedido que a logística está atendendo agora (para o buffer).</summary>
         public static Inventory CurrentDemand { get; private set; }
 
-        private static readonly AccessTools.FieldRef<LogisticManager, List<Inventory>> DemandList =
-            AccessTools.FieldRefAccess<LogisticManager, List<Inventory>>("_demandInventories");
-        private static readonly AccessTools.FieldRef<LogisticManager, List<Inventory>> SupplyList =
-            AccessTools.FieldRefAccess<LogisticManager, List<Inventory>>("_supplyInventories");
 
         /// <summary>Item que um drone carrega procurando onde entregar (ou null).</summary>
         public static string DroneItemKey => _droneItemKey;
@@ -77,7 +73,9 @@ namespace WardensLogistics.Pilhas
         {
             if (groups == null || groups.Count == 0) return groups;
             var items = inventory.GetInsideWorldObjects();
-            if (Stacks.SlotsUsedCached(inventory.GetId(), items) < realSize) return groups; // há espaço para pilha nova
+            int used = Stacks.SlotsUsedCached(inventory.GetId(), items);
+            if (used < realSize) return groups;           // há espaço para pilha nova
+            if (used > realSize) return new HashSet<Group>(); // acima da capacidade: nada cabe
             if (_roomyFrame != UnityEngine.Time.frameCount) { Roomy.Clear(); _roomyFrame = UnityEngine.Time.frameCount; }
             if (Roomy.TryGetValue(inventory.GetId(), out var cached)) return cached;
             var result = new HashSet<Group>();
@@ -98,8 +96,8 @@ namespace WardensLogistics.Pilhas
             if (entity == null) return new HashSet<Group>();
             var groups = entity.GetDemandGroups();
             if (!Stacks.CanStack(inventory) || Stacks.UninstallMode)
-                return inventory.GetInsideWorldObjects().Count < RealSize(inventory) ? groups : new HashSet<Group>();
-            return RoomyGroups(inventory, RealSize(inventory), groups);
+                return inventory.GetInsideWorldObjects().Count < Core.GameFields.InventorySize(inventory) ? groups : new HashSet<Group>();
+            return RoomyGroups(inventory, Core.GameFields.InventorySize(inventory), groups);
         }
         private static int _roomyFrame = -1;
 
@@ -115,12 +113,10 @@ namespace WardensLogistics.Pilhas
                 if (_scope <= 0 || CurrentDemand == null || __result == null || __result.Count == 0) return;
                 if (!Stacks.CanStack(CurrentDemand) || Stacks.UninstallMode) return;
                 if (CurrentDemand.GetLogisticEntity() != __instance) return;
-                __result = RoomyGroups(CurrentDemand, RealSize(CurrentDemand), __result);
+                __result = RoomyGroups(CurrentDemand, Core.GameFields.InventorySize(CurrentDemand), __result);
             }
         }
 
-        private static readonly AccessTools.FieldRef<Inventory, int> RealSize =
-            AccessTools.FieldRefAccess<Inventory, int>("_inventorySize");
 
         [HarmonyPatch]
         private static class SetTasksPatch
@@ -132,7 +128,7 @@ namespace WardensLogistics.Pilhas
             {
                 _scope++;
                 var manager = Managers.GetManager<LogisticManager>();
-                if (manager != null) Armazem.Buffer.Sync(DemandList(manager), SupplyList(manager));
+                if (manager != null) Armazem.Buffer.Sync(Core.GameFields.Demands(manager), Core.GameFields.Supplies(manager));
             }
             private static void Finalizer() { if (_scope > 0) _scope--; CurrentDemand = null; }
         }
@@ -221,7 +217,7 @@ namespace WardensLogistics.Pilhas
                 string key = Stacks.Key(item);
 
                 // 1. Um baú que oferece este item.
-                foreach (var inv in SupplyList(manager))
+                foreach (var inv in Core.GameFields.Supplies(manager))
                 {
                     var e = inv?.GetLogisticEntity();
                     if (e == null || e.GetPlanetHash() != planet || !e.GetSupplyGroups().Contains(group)) continue;
@@ -242,14 +238,12 @@ namespace WardensLogistics.Pilhas
                 return withRoom;
             }
 
-            private static readonly AccessTools.FieldRef<Inventory, int> RealSize =
-                AccessTools.FieldRefAccess<Inventory, int>("_inventorySize");
 
             private static bool Fits(Inventory inv, WorldObject item, string key)
             {
                 if (!inv.GetIsAuthorized(item)) return false;
                 var items = inv.GetInsideWorldObjects();
-                int size = RealSize(inv); // o tamanho real, não o "virtual" da conta da logística
+                int size = Core.GameFields.InventorySize(inv); // o tamanho real, não o "virtual" da conta da logística
                 if (items.Count < size) return true;
                 if (!Stacks.CanStack(inv) || Stacks.UninstallMode) return false;
                 return Stacks.SlotsUsed(items, key) <= size;

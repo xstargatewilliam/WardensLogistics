@@ -39,19 +39,32 @@ namespace WardensLogistics.Core.Pure
             if (p.Length < 3 || p[0] != "W" || !int.TryParse(p[2], out int stack) || stack < 0) return false;
             int protocol = 1;
             if (p.Length > 7 && p[7].StartsWith("P") && int.TryParse(p[7].Substring(1), out int pv)) protocol = pv;
+            // Campos de liga/desliga só aceitam "0" ou "1"; versão só com caracteres comuns.
+            bool flagsOk = true;
+            for (int i = 3; i < p.Length && i <= 6; i++) if (p[i] != "0" && p[i] != "1") flagsOk = false;
+            if (!ValidVersion(p[1])) return false;
             w = new Welcome
             {
                 Version = p[1],
                 Protocol = protocol,
                 // Pilha maior do que este convidado aceita, ou formato mais novo do que ele
                 // entende: as regras não seriam as mesmas dos dois lados.
-                Compatible = stack <= maxStack && protocol <= Current,
+                Compatible = flagsOk && stack <= maxStack && protocol >= 1 && protocol <= Current,
                 StackSize = stack,
                 Machines = p.Length <= 3 || p[3] == "1",
                 Optimizer = p.Length <= 4 || p[4] == "1",
                 Rockets = p.Length <= 5 || p[5] == "1",
                 Uninstall = p.Length > 6 && p[6] == "1",
             };
+            return true;
+        }
+
+        /// <summary>Versão no formato "0.11.4" (dígitos, letras, ponto e hífen; até 20 caracteres).</summary>
+        public static bool ValidVersion(string v)
+        {
+            if (string.IsNullOrEmpty(v) || v.Length > 20) return false;
+            foreach (char c in v)
+                if (!(char.IsLetterOrDigit(c) || c == '.' || c == '-')) return false;
             return true;
         }
 

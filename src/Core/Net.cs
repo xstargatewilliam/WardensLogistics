@@ -89,7 +89,13 @@ namespace WardensLogistics.Core
         private static void Tick()
         {
             var nm = NetworkManager.Singleton;
-            if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) { Reset(); return; }
+            if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null)
+            {
+                // Só na passagem de conectado para desconectado: a verificação roda a cada
+                // segundo e não pode trocar a sessão toda vez.
+                if (_registered != null) Reset();
+                return;
+            }
 
             if (_registered != nm.CustomMessagingManager)
             {
@@ -119,6 +125,7 @@ namespace WardensLogistics.Core
         public static void ResetSession()
         {
             Armazem.PullFromContainers.Session++; // respostas atrasadas da partida anterior deixam de valer
+            Armazem.Buffer.Deserialize("");       // a lista da partida anterior não vale aqui (o anfitrião recarrega a sua do arquivo)
             _hostAnswered = _warnedNoHost = false;
             _firstHelloAt = -1f;
             _lastWelcome = null;
@@ -197,7 +204,8 @@ namespace WardensLogistics.Core
             if (now - _lastHelloAt >= HelloRetrySeconds && now - _firstHelloAt <= GraceSeconds)
             {
                 _lastHelloAt = now;
-                Send(NetworkManager.ServerClientId, $"H|{Plugin.Version}");
+                // Versão, formato das regras e se as pilhas carregaram inteiras neste computador.
+                Send(NetworkManager.ServerClientId, $"H|{Plugin.Version}|P{Pure.Protocol.Current}|{(Plugin.ModuleOk(Plugin.ModuleStacks) ? "1" : "0")}");
             }
             if (!_warnedNoHost && now - _firstHelloAt > GraceSeconds)
             {
@@ -243,6 +251,8 @@ namespace WardensLogistics.Core
                         bool first = WithMod.Add(sender);
                         if (first && p.Length > 1 && p[1] != Plugin.Version)
                             Game.Notify(Text.Get("net.version_mismatch", p[1], Plugin.Version), null, 8f);
+                        if (first && p.Length > 3 && p[3] == "0")
+                            Game.Notify(Text.Get("net.guest_broken"), null, 8f);
                         Send(sender, Welcome());
                         Send(sender, "S|" + Armazem.Buffer.Serialize());
                         break;
@@ -255,7 +265,11 @@ namespace WardensLogistics.Core
                         {
                             // Sem regras do anfitrião, o convidado não empilha: regra original do jogo.
                             HostRules = null;
-                            if (firstAnswer) Game.Notify(Text.Get("net.incompatible", w.Version, Plugin.Version), null, 10f);
+                            if (firstAnswer)
+                            {
+                                Game.Notify(Text.Get("net.incompatible", w.Version, Plugin.Version), null, 10f);
+                                Send(NetworkManager.ServerClientId, $"R|{Plugin.Version}"); // o anfitrião fica sabendo
+                            }
                             Plugin.Log.LogWarning($"[Net] Host rules not compatible (host {w.Version}, protocol {w.Protocol}, stack {w.StackSize}). Stacking off for this guest.");
                             break;
                         }
@@ -278,6 +292,10 @@ namespace WardensLogistics.Core
                         if (!accepted || !Armazem.Buffer.LastSetChanged) Send(sender, "S|" + Armazem.Buffer.Serialize());
                         break;
                     }
+                    case "R" when server: // convidado não aceitou as regras
+                        if (WithMod.Contains(sender) && Allow(sender))
+                            Game.Notify(Text.Get("net.guest_rejected", p.Length > 1 ? p[1] : "?"), null, 8f);
+                        break;
                     case "S" when !server && sender == NetworkManager.ServerClientId: // lista de buffers do anfitrião
                         Armazem.Buffer.Deserialize(p.Length > 1 ? p[1] : "");
                         break;

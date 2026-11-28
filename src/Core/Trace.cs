@@ -12,8 +12,6 @@ namespace WardensLogistics.Core
     /// </summary>
     internal static class Trace
     {
-        private static readonly AccessTools.FieldRef<InventoriesHandler, object> QueueRef =
-            AccessTools.FieldRefAccess<InventoriesHandler, object>("_callbackAddOrRemoveQueue");
 
         private static bool _lastBuilding;
         private static DataConfig.UiType _lastUi = DataConfig.UiType.Null;
@@ -26,7 +24,7 @@ namespace WardensLogistics.Core
             {
                 var h = InventoriesHandler.Instance;
                 if (h == null) return -1;
-                return QueueRef(h) is ICollection q ? q.Count : -1;
+                return GameFields.CallbackQueue(h) is ICollection q ? q.Count : -1;
             }
         }
 

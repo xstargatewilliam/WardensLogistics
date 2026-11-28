@@ -101,3 +101,30 @@ Auditoria estática do commit `ca3df71`. Correções na **0.11.3**.
 | CI no Windows | Feito | Os testes rodam em Ubuntu e Windows. |
 | `GetSize` e patches genéricos | Mantido, com limite | O tamanho "virtual" só vale dentro do gerente de logística do jogo, no anfitrião, durante a conta das entregas. Trocar por transpilers fica para depois dos testes no jogo. |
 | Índice central de estoque, matriz de dependências completa | 0.13 | Desempenho e arquitetura. |
+
+---
+
+# Resposta à quarta auditoria (0.11.3)
+
+Auditoria estática do commit `5597abe`. Correções na **0.11.4**. Esta é a última rodada só de código da série 0.11 (recomendação da própria auditoria): o próximo passo é testar no jogo.
+
+| ID | Situação | O que foi feito |
+|---|---|---|
+| WL-049 Sessão mudando a cada segundo | Corrigido (regressão confirmada) | A sessão só muda na passagem de conectado para desconectado e ao carregar um save. |
+| WL-050 Proteção do save tarde demais | Corrigido | Não dá para impedir a leitura que já aconteceu, mas dá para impedir que ela vire permanente: se a leitura própria não carregou e algum inventário está no limite de 8000 do jogo, o mod bloqueia o salvamento (inclusive o automático) e avisa. O arquivo em disco continua inteiro. A proteção fica fora do módulo de pilhas, para funcionar justamente quando ele falha. Opção `AllowUnsafeSaves` para quem quiser salvar mesmo assim. |
+| WL-051 Baú acima da capacidade recebendo entregas | Corrigido (bug confirmado) | Acima da capacidade nada entra, nem nas pilhas abertas: vale para a conta dos drones, o filtro de itens que cabem, o "está cheio?" e o planejador do guardar rápido. Testado. |
+| WL-052 Mochila do convidado | Corrigido (bug confirmado) | As mochilas de todos os jogadores são registradas quando o jogo as liga, inclusive no anfitrião. |
+| WL-053 Negociação unilateral | Corrigido | A apresentação do convidado informa o formato das regras e se as pilhas dele carregaram inteiras; o convidado que não aceita as regras avisa o anfitrião. |
+| WL-054 Reflexão em inicializador estático | Corrigido (risco confirmado) | Todos os campos privados do jogo passaram para `Core/GameFields.cs`, com acesso protegido: campo sumido não derruba nenhuma classe e desliga o módulo dependente. A invalidação, que roda em toda entrada e saída de item do jogo, nunca lança exceção. |
+| WL-055 Fórmula conservadora demais | Corrigido | Fórmula exata sugerida pela auditoria, provada: o pior caso para C itens de k tipos ocupa k + floor((C − k) / pilha) espaços. Dois testes: nenhuma mistura estoura (40 mil casos) e um item a mais já pode estourar (a fórmula é a maior possível). 2 espaços e 2 tipos: 251. |
+| WL-056 Referências inválidas no save | Corrigido | O carregador conta referências a objetos inexistentes e repetidas e registra no log, sem mudar nada (o jogo original faz o mesmo em silêncio). |
+| WL-057 Pacote com DLL velha | Corrigido | `package.sh` compila, confere que a DLL contém a versão do código e roda os testes antes de montar o zip. |
+| WL-058 Projeto do Visual Studio | Corrigido | Referências de imagem, física e entrada antiga adicionadas (mesmo conjunto do `build.sh`). |
+| WL-059 Progressão do save anterior | Corrigido | Ao sair de um mundo o estado é apagado, e a conferência roda no primeiro instante do próximo. |
+| WL-060 Tempo limite do K | Corrigido | Conferido a cada quadro. |
+| WL-061 Protocolo permissivo | Corrigido | Versão só com caracteres comuns; campos liga/desliga só "0" ou "1"; formato inválido é incompatível. Testado. |
+| WL-062 Buffers entre partidas | Corrigido | A lista é apagada ao trocar de partida; o anfitrião recarrega do arquivo. |
+| WL-063 Máquinas ainda não registradas | Limitação | Máquinas de outros planetas só são classificadas quando aparecem no mundo; a confirmação de Ajustes conta todos os inventários acima da capacidade para pilhas em geral. |
+| WL-064 PNG incompleto | Corrigido | Falha no meio da gravação apaga o arquivo parcial. |
+| WL-065 Arquivos pelo nome do save | Corrigido | Buffers e progressão usam nome do save + semente do mundo; arquivos antigos (só nome) são lidos uma vez e regravados. |
+| Negociação completa (ACK/RESYNC), `SessionManager`, `CapacityService` | 0.12/0.13 | Depois dos testes no jogo. |

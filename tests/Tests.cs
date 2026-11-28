@@ -146,7 +146,9 @@ internal static class Tests
         for (int round = 0; round < 2000; round++)
         {
             int size = rnd.Next(1, 300), free = rnd.Next(0, 12), types = rnd.Next(1, 8);
-            int cap = StackMath.SafeDemandCapacity(free, types, size, 0);
+            int partial = free == 0 ? rnd.Next(0, size) : 0;
+            int cap = StackMath.SafeDemandCapacity(free, types, size, partial);
+            if (free == 0) { Eq(partial, cap, "sem espaço livre: só a pilha aberta"); continue; }
             for (int trial = 0; trial < 20; trial++)
             {
                 // Distribui "cap" itens entre os tipos, às vezes de forma adversária (1 por tipo, resto num só).
@@ -160,11 +162,38 @@ internal static class Tests
         }
     }
 
+    private static void TestDemandCapacityIsTight()
+    {
+        // A fórmula é a maior possível: um item a mais já pode estourar (pior mistura).
+        var rnd = new Random(5);
+        for (int round = 0; round < 2000; round++)
+        {
+            int size = rnd.Next(1, 300), free = rnd.Next(1, 12), types = rnd.Next(2, 8);
+            int cap = StackMath.SafeDemandCapacity(free, types, size, 0);
+            int k = Math.Min(types, cap + 1);
+            var x = new int[types];
+            int total = cap + 1;
+            for (int t = 0; t < k - 1; t++) x[t] = 1;
+            x[k - 1] = total - (k - 1);
+            int stacks = 0;
+            foreach (int q in x) stacks += (q + size - 1) / size;
+            if (stacks <= free) throw new Exception($"capacidade {cap} poderia ser maior: {free} livres, {types} tipos, pilha {size}");
+        }
+    }
+
+    private static void TestOverCapacityTakesNothing()
+    {
+        Eq(0, StackMath.SafeDemandCapacity(-1, 3, 250, 150), "acima da capacidade: nada entra, nem na pilha aberta");
+        Eq(150, StackMath.SafeDemandCapacity(0, 3, 250, 150), "cheio exato: só a pilha aberta");
+    }
+
     private static void TestDemandCapacityNotTooStingy()
     {
         Eq(250 * 10, StackMath.SafeDemandCapacity(10, 1, 250, 0), "um tipo: espaços × pilha");
         Eq(150, StackMath.SafeDemandCapacity(0, 2, 250, 150), "sem espaço livre: o que falta na pilha aberta");
         Eq(true, StackMath.SafeDemandCapacity(20, 3, 250, 0) > 4000, "20 espaços, 3 tipos: ainda generoso");
+        Eq(251, StackMath.SafeDemandCapacity(2, 2, 250, 0), "2 espaços, 2 tipos: 251 (exemplo da auditoria)");
+        Eq(501, StackMath.SafeDemandCapacity(3, 2, 250, 0), "3 espaços, 2 tipos");
     }
 
     private static void TestCartFits()
@@ -213,6 +242,16 @@ internal static class Tests
         Eq(false, Protocol.TryParseWelcome(null, 1000, out _), "nula");
         Protocol.TryParseWelcome("W|1|999999", 1000, out var r);
         Eq(false, r.Compatible, "pilha absurda não é aceita");
+    }
+
+    private static void TestWelcomeStrict()
+    {
+        Eq(true, Protocol.TryParseWelcome("W|0.11.4|250|1|1|2|0|P2", 1000, out var badFlag), "lê");
+        Eq(false, badFlag.Compatible, "flag desconhecida");
+        Eq(false, Protocol.TryParseWelcome("W|<script>|250", 1000, out _), "versão com caracteres estranhos");
+        Eq(false, Protocol.TryParseWelcome("W||250", 1000, out _), "versão vazia");
+        Eq(true, Protocol.TryParseWelcome("W|0.11.4|250|1|1|1|0|P0", 1000, out var p0), "lê");
+        Eq(false, p0.Compatible, "formato 0 não existe");
     }
 
     private static void TestBufferRequest()

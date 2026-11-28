@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 0.11.4 (confiabilidade)
+Correções da quarta auditoria (item a item em `docs/AUDITORIA-0.11.0.md`). Última rodada só de código antes dos testes no jogo.
+- **Saves:** se a proteção de leitura de inventários grandes não carregar e algum inventário estiver no limite do jogo, o salvamento é bloqueado (inclusive o automático) para o arquivo em disco continuar inteiro. Arquivos do mod passam a usar nome do save + semente do mundo (um mundo novo no mesmo espaço não herda nada). Referências inválidas no save são registradas no log.
+- **Multiplayer:** mochilas dos convidados empilham também no anfitrião; o convidado informa o formato das regras e se o mod dele carregou inteiro, e avisa o anfitrião quando não aceita as regras; protocolo mais estrito; buffers da partida anterior esquecidos.
+- **Drones:** baú acima da capacidade não recebe entregas; mais itens por viagem quando o baú pede vários tipos (conta exata, provada por teste).
+- **Estabilidade:** uma atualização do jogo que renomeie um campo usado pelo mod desliga só o módulo afetado, sem quebrar a entrada e saída de itens.
+- **Construir puxando dos baús:** respostas atrasadas não são descartadas à toa no jogo solo.
+- **Timelapse:** falha de disco não deixa PNG pela metade.
+- **Pacote:** compila, confere a versão da DLL e roda os testes antes de gerar o zip.
+- **Testes:** 30.
+
 ## 0.11.3 (confiabilidade)
 Correções da terceira auditoria (item a item em `docs/AUDITORIA-0.11.0.md`).
 - **Drones:** a quantidade enviada para um baú de pedido cabe nos espaços qualquer que seja a mistura de itens a caminho.

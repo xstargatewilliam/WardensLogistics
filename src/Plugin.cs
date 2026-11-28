@@ -19,12 +19,13 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.11.3";
+        public const string Version = "0.11.4";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
 
         internal static ConfigEntry<bool> UninstallMode;
+        internal static ConfigEntry<bool> AllowUnsafeSaves;
         internal static ConfigEntry<bool> DroneRescue;
         internal static ConfigEntry<bool> AlertsEnabled;
         internal static ConfigEntry<bool> AimInfoEnabled;
@@ -103,6 +104,9 @@ namespace WardensLogistics
             UninstallMode = Config.Bind("1. General", "UninstallMode", false,
                 "Modo desinstalação: nada novo entra em inventários que já passaram da capacidade original do jogo. Ligue, esvazie o excesso (lista em Ctrl+N > Ajustes) e só então remova o mod.\n" +
                 "Uninstall mode: nothing new enters inventories already above the game's original capacity. Turn it on, empty the excess (list in Ctrl+N > Settings), then remove the mod.");
+            AllowUnsafeSaves = Config.Bind("1. General", "AllowUnsafeSaves", false,
+                "Só se o mod avisar que a leitura do save não carregou: permitir salvar mesmo assim (pode perder itens de inventários com mais de 8000).\n" +
+                "Only if the mod warns that save loading protection is off: allow saving anyway (items in inventories above 8000 may be lost).");
             AlertsEnabled = Config.Bind("1. General", "Alerts", true,
                 "Avisar na tela quando a energia fica insuficiente, quando máquinas param por inventário cheio e quando a logística de drones trava.\n" +
                 "On-screen warnings when energy runs short, machines stop because their inventory is full, or drone logistics get stuck.");
@@ -225,6 +229,7 @@ namespace WardensLogistics
             Logistica.XRayHud.SetIconFolder(Path.GetDirectoryName(Info.Location));
 
             ApplyPatches();
+            GameFields.Validate();
             Busca.FinderOverlay.Create();
             Logistica.XRayOverlay.Create();
             KeyHints.Create();

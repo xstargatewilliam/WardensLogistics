@@ -105,22 +105,16 @@ namespace WardensLogistics.Armazem
             Marked.Clear();
             try
             {
-                var text = Core.Files.ReadWithBackup(FilePath(), Core.Files.IsIntList);
+                var text = Core.WorldId.Read("buffers", _save, Core.Files.IsIntList);
                 if (text != null) Deserialize(text);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
         }
 
-        private static string FilePath()
-        {
-            string safe = _save ?? "save";
-            foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
-            return Path.Combine(BepInEx.Paths.ConfigPath, "WardensLogistics", "buffers", safe + ".txt");
-        }
 
         private static void Save()
         {
-            try { Core.Files.WriteAtomic(FilePath(), Serialize(), Core.Files.IsIntList); }
+            try { Core.WorldId.Write("buffers", _save, Serialize(), Core.Files.IsIntList); }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
         }
 

@@ -55,10 +55,11 @@ namespace WardensLogistics.Pilhas
                     __result = Stacks.SlotsUsedCached(____inventoryId, ____worldObjectsInInventory, incoming) > ____inventorySize;
                     return false;
                 }
-                bool noFreeSlot = Stacks.SlotsUsedCached(____inventoryId, ____worldObjectsInInventory) >= ____inventorySize;
+                int used = Stacks.SlotsUsedCached(____inventoryId, ____worldObjectsInInventory);
+                bool noFreeSlot = used >= ____inventorySize;
                 // Na logística, um baú de pedido sem espaço livre ainda não está cheio se a
-                // pilha de algum item pedido tem espaço.
-                if (noFreeSlot && LogisticsPatches.InScope)
+                // pilha de algum item pedido tem espaço (mas acima da capacidade, está cheio).
+                if (noFreeSlot && used == ____inventorySize && LogisticsPatches.InScope)
                 {
                     var entity = __instance.GetLogisticEntity();
                     if (entity != null && Stacks.MaxPartialRoom(____inventoryId, entity.GetDemandGroups()) > 0) noFreeSlot = false;
@@ -85,7 +86,23 @@ namespace WardensLogistics.Pilhas
                 yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.AutoSort));
             }
 
-            private static void Postfix(int ____inventoryId) => Stacks.Invalidate(____inventoryId);
+            private static void Postfix(int ____inventoryId)
+            {
+                // Roda em toda entrada e saída de item do jogo: nunca pode lançar exceção.
+                try { Stacks.Invalidate(____inventoryId); }
+                catch (Exception e) { Plugin.Debug("[Stacks] invalidate: " + e.Message); }
+            }
+        }
+
+        /// <summary>
+        /// Mochila de cada jogador. O anfitrião decide se um item cabe na mochila de um
+        /// convidado; para isso, as mochilas de todos os jogadores (não só a de quem está
+        /// jogando nesta máquina) são registradas como empilháveis quando o jogo as liga.
+        /// </summary>
+        [HarmonyPatch(typeof(PlayerBackpack), nameof(PlayerBackpack.SetInventory))]
+        private static class PlayerBackpackPatch
+        {
+            private static void Postfix(Inventory _playerInventory) => Stacks.RegisterBackpack(_playerInventory);
         }
 
         /// <summary>Antes de carregar um save, esquece os inventários do mundo anterior.</summary>
@@ -140,15 +157,27 @@ namespace WardensLogistics.Pilhas
             private static bool Prefix(ref Inventory __result, JsonableInventory jsonableInventory, Dictionary<int, WorldObject> objectMap)
             {
                 var items = new List<WorldObject>();
+                int invalid = 0, duplicated = 0;
+                HashSet<int> seen = null;
                 if (!string.IsNullOrEmpty(jsonableInventory.woIds))
                 {
-                    foreach (var part in jsonableInventory.woIds.Split(','))
+                    var parts = jsonableInventory.woIds.Split(',');
+                    seen = new HashSet<int>();
+                    foreach (var part in parts)
                     {
                         if (part.Length == 0) continue;
                         if (int.TryParse(part, out int id) && objectMap.TryGetValue(id, out var wo))
-                            items.Add(wo);
+                        {
+                            items.Add(wo); // mesmo comportamento do jogo: nada é "consertado" aqui
+                            if (!seen.Add(id)) duplicated++;
+                        }
+                        else invalid++;
                     }
                 }
+                // Diagnóstico (sem mudar nada no save): referências que não existem ou repetidas.
+                if (invalid > 0 || duplicated > 0)
+                    Plugin.Log.LogWarning($"[Save] Inventory {jsonableInventory.id}: {items.Count} item(s) loaded, " +
+                        $"{invalid} reference(s) to missing objects ignored, {duplicated} repeated. (The base game does the same; reported for diagnosis.)");
                 __result = new Inventory(jsonableInventory.id, jsonableInventory.size, items,
                     GroupsHandler.GetGroupsViaString(jsonableInventory.supplyGrps, new HashSet<Group>()) as HashSet<Group>,
                     GroupsHandler.GetGroupsViaString(jsonableInventory.demandGrps, new HashSet<Group>()) as HashSet<Group>,

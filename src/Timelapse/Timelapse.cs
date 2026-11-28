@@ -240,14 +240,24 @@ namespace WardensLogistics.Timelapse
                     for (int tries = 0; tries < 1000; tries++, index++)
                     {
                         string file = Path.Combine(folder, $"{index:00000}{name}");
+                        bool created = false;
                         try
                         {
                             using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
+                            {
+                                created = true;
                                 fs.Write(png, 0, png.Length);
+                            }
                             if (Plugin.DebugLog.Value) Plugin.Log.LogInfo("[Timelapse] " + file);
                             break;
                         }
-                        catch (IOException) when (File.Exists(file)) { /* ocupado: tenta o próximo número */ }
+                        catch (IOException) when (!created && File.Exists(file)) { /* ocupado: tenta o próximo número */ }
+                        catch
+                        {
+                            // Falhou no meio da gravação (disco cheio, por exemplo): não deixa PNG pela metade.
+                            if (created) { try { File.Delete(file); } catch { } }
+                            throw;
+                        }
                     }
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] write: " + e.Message); }

@@ -120,6 +120,12 @@ namespace WardensLogistics.Armazem
         /// mesmos itens outra vez. Se alguma resposta nunca chegar (queda de conexão), a leva
         /// é dada como encerrada depois de alguns segundos.
         /// </summary>
+        /// <summary>Chamado a cada quadro: encerra a leva que passou do tempo limite mesmo sem nova tecla.</summary>
+        public static void Tick()
+        {
+            if (_running != null) Busy();
+        }
+
         private static bool Busy()
         {
             if (_running == null) return false;

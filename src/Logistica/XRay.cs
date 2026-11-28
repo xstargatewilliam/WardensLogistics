@@ -80,15 +80,6 @@ namespace WardensLogistics.Logistica
         // Fila de entregas considerada "travada" se nenhum drone estiver livre.
         private const int WaitingTasksThreshold = 5;
 
-        private static readonly AccessTools.FieldRef<LogisticManager, List<Inventory>> DemandsRef =
-            AccessTools.FieldRefAccess<LogisticManager, List<Inventory>>("_demandInventories");
-        private static readonly AccessTools.FieldRef<LogisticManager, List<Inventory>> SuppliesRef =
-            AccessTools.FieldRefAccess<LogisticManager, List<Inventory>>("_supplyInventories");
-        private static readonly AccessTools.FieldRef<LogisticManager, HashSet<Drone>> FleetRef =
-            AccessTools.FieldRefAccess<LogisticManager, HashSet<Drone>>("_droneFleet");
-        private static readonly AccessTools.FieldRef<LogisticManager, HashSet<MachineDroneStation>> StationsRef =
-            AccessTools.FieldRefAccess<LogisticManager, HashSet<MachineDroneStation>>("_allDroneStations");
-
         public static Report Analyze() => Pilhas.LogisticsPatches.WithLogisticsRules(AnalyzeNow);
 
         private static Report AnalyzeNow()
@@ -103,13 +94,13 @@ namespace WardensLogistics.Logistica
             int planet = planetLoader.GetCurrentPlanetData().GetPlanetHash();
 
             // Estações, drones e energia
-            foreach (var station in StationsRef(lm))
+            foreach (var station in GameFields.Stations(lm))
             {
                 if (station == null || station.GetPlanetHash() != planet) continue;
                 report.Stations++;
                 report.DronesInStations += station.GetNumberOfDronesInStation();
             }
-            foreach (var drone in FleetRef(lm))
+            foreach (var drone in GameFields.Fleet(lm))
                 if (drone != null && drone.GetDronePlanetHash() == planet) report.DronesFlying++;
             var energy = Managers.GetManager<RequireEnergyHandler>();
             report.Energy = energy == null || energy.HasEnoughEnergy(planet);
@@ -136,7 +127,7 @@ namespace WardensLogistics.Logistica
             // Pedidos e ofertas deste planeta
             var demandsByGroup = new Dictionary<Group, List<Inventory>>();     // só baús que ainda têm espaço
             var demandedAnyByGroup = new Dictionary<Group, int>();             // todos os baús que pedem
-            foreach (var inv in DemandsRef(lm))
+            foreach (var inv in GameFields.Demands(lm))
             {
                 if (!OnPlanet(inv, planet)) continue;
                 report.DemandContainers++;
@@ -155,7 +146,7 @@ namespace WardensLogistics.Logistica
             var suppliersByGroup = new Dictionary<Group, List<Inventory>>();
             var stockByGroup = new Dictionary<Group, int>();
             var supplies = new List<Inventory>();
-            foreach (var inv in SuppliesRef(lm))
+            foreach (var inv in GameFields.Supplies(lm))
             {
                 if (!OnPlanet(inv, planet)) continue;
                 supplies.Add(inv);

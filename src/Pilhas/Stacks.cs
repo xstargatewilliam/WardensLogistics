@@ -41,7 +41,18 @@ namespace WardensLogistics.Pilhas
         };
         private static readonly HashSet<int> RocketInventories = new HashSet<int>();
 
-        public static bool IsRocketOrBackpack(int inventoryId) => RocketInventories.Contains(inventoryId) || inventoryId == BackpackId();
+        private static readonly HashSet<int> PlayerBackpacks = new HashSet<int>();
+
+        /// <summary>Mochila de qualquer jogador (registrada quando o jogo a liga ao jogador).</summary>
+        public static void RegisterBackpack(Inventory inventory)
+        {
+            if (inventory == null) return;
+            PlayerBackpacks.Add(inventory.GetId());
+            StackableInventories.Add(inventory.GetId());
+        }
+
+        public static bool IsRocketOrBackpack(int inventoryId) =>
+            RocketInventories.Contains(inventoryId) || PlayerBackpacks.Contains(inventoryId) || inventoryId == BackpackId();
 
         public static void RegisterRocket(Inventory inventory)
         {
@@ -101,6 +112,7 @@ namespace WardensLogistics.Pilhas
             MachineInventories.Clear();
             OptimizerInventories.Clear();
             RocketInventories.Clear();
+            PlayerBackpacks.Clear();
             Generators.Clear();
             Snapshots.Clear();
             _backpackId = -1;
@@ -408,7 +420,9 @@ namespace WardensLogistics.Pilhas
             }
         }
 
-        public bool HasRoom => _stacks && !(Stacks.UninstallMode && _items >= _size) ? (_slots < _size || HasPartialStack()) : _items < _size;
+        public bool HasRoom => _stacks && !(Stacks.UninstallMode && _items >= _size)
+            ? (_slots < _size || (_slots == _size && HasPartialStack())) // acima da capacidade: não cabe nada
+            : _items < _size;
 
         /// <summary>Se o item cabe, reserva o espaço e devolve true.</summary>
         public bool TryReserve(WorldObject wo)
@@ -423,6 +437,7 @@ namespace WardensLogistics.Pilhas
             string key = Stacks.Key(wo);
             _counts.TryGetValue(key, out int n);
             if (n % _stackSize == 0 && _slots >= _size) return false;
+            if (_slots > _size) return false; // acima da capacidade: nem nas pilhas abertas
             Add(key);
             _items++;
             return true;

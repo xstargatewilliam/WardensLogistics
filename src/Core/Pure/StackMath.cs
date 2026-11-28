@@ -60,18 +60,23 @@ namespace WardensLogistics.Core.Pure
         /// número de espaços, qualquer que seja a mistura entre os tipos pedidos (o jogo não
         /// separa a reserva por tipo).
         /// - Com <paramref name="freeSlots"/> espaços livres e <paramref name="demandedTypes"/>
-        ///   tipos pedidos: cada tipo pode desperdiçar no máximo (pilha − 1) numa pilha
-        ///   incompleta, então cabe com certeza livres × pilha − tipos × (pilha − 1); e sempre
-        ///   cabem "livres" itens (cada um abre no máximo uma pilha).
+        ///   tipos pedidos: o maior total que cabe em qualquer mistura (ver a conta abaixo).
         /// - Sem espaço livre: só o menor espaço que falta nas pilhas abertas dos tipos que
         ///   ainda cabem.
         /// </summary>
         public static int SafeDemandCapacity(int freeSlots, int demandedTypes, int stackSize, int minPartialRoom)
         {
-            if (freeSlots <= 0) return minPartialRoom > 0 ? minPartialRoom : 0;
+            // Acima da capacidade (mais pilhas que espaços, por exemplo depois de diminuir o
+            // tamanho da pilha): nada entra, nem nas pilhas abertas.
+            if (freeSlots < 0) return 0;
+            if (freeSlots == 0) return minPartialRoom > 0 ? minPartialRoom : 0;
             if (demandedTypes <= 1) return freeSlots * stackSize + (minPartialRoom > 0 ? minPartialRoom : 0);
-            long mixed = (long)freeSlots * stackSize - (long)demandedTypes * (stackSize - 1);
-            return (int)System.Math.Max(freeSlots, System.Math.Min(int.MaxValue / 2, mixed));
+            // Pior mistura para C itens de k tipos: k − 1 tipos com 1 item e o resto num só,
+            // ocupando k + floor((C − k) / pilha) espaços. Cabe enquanto isso ≤ livres:
+            // C ≤ (livres − k + 1) × pilha + k − 1. Com mais tipos que livres + 1, só "livres".
+            int k = System.Math.Min(demandedTypes, freeSlots + 1);
+            long capacity = (long)(freeSlots + 1 - k) * stackSize + k - 1;
+            return (int)System.Math.Min(int.MaxValue / 2, capacity);
         }
 
         /// <summary>

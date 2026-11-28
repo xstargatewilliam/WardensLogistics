@@ -19,6 +19,7 @@ namespace WardensLogistics
         private static void Postfix()
         {
             Trace.Watch();
+            QuickStore.Tick();
             var keyboard = Keyboard.current;
             var windows = Managers.GetManager<WindowsHandler>();
             if (keyboard == null || windows == null) return;

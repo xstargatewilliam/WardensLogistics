@@ -64,7 +64,16 @@ namespace WardensLogistics.Core
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 2f;
             var loader = Managers.GetManager<PlanetLoader>();
-            if (loader == null || !loader.GetIsLoaded()) { _save = null; _announce = false; return; }
+            if (loader == null || !loader.GetIsLoaded())
+            {
+                // Fora de um mundo: esquece o anterior e confere já no primeiro instante do próximo.
+                _save = null;
+                _announce = false;
+                _stack = -1;
+                _floor = 0;
+                _next = 0f;
+                return;
+            }
 
             string save = Managers.GetManager<SavedDataHandler>()?.GetCurrentSaveFileName() ?? "save";
             if (save != _save)
@@ -162,18 +171,12 @@ namespace WardensLogistics.Core
             return false;
         }
 
-        private static string FloorFile()
-        {
-            string safe = _save ?? "save";
-            foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
-            return Path.Combine(Paths.ConfigPath, "WardensLogistics", "progress", safe + ".txt");
-        }
 
         private static int LoadFloor()
         {
             try
             {
-                var text = Files.ReadWithBackup(FloorFile(), Files.IsInt);
+                var text = WorldId.Read("progress", _save, Files.IsInt);
                 return text != null && int.TryParse(text.Trim(), out int v) ? v : 0;
             }
             catch { return 0; }
@@ -184,7 +187,7 @@ namespace WardensLogistics.Core
             if (!Net.IsAuthority) return; // convidado segue as regras do anfitrião; não grava progressão
             try
             {
-                Files.WriteAtomic(FloorFile(), _floor.ToString(), Files.IsInt);
+                WorldId.Write("progress", _save, _floor.ToString(), Files.IsInt);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Progress] " + e.Message); }
         }
