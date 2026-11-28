@@ -12,8 +12,10 @@ namespace WardensLogistics.Core
     /// do jogo. Serve para três coisas:
     /// - Conferir: quem entra avisa a versão; o anfitrião avisa na tela se alguém entrou
     ///   sem o mod ou com outra versão, e o convidado é avisado se o anfitrião não tem o mod.
-    /// - Igualar: o anfitrião manda o tamanho de pilha que vale na partida e os convidados
-    ///   passam a usar esse (quem manda nos inventários é sempre o anfitrião).
+    /// - Igualar: o anfitrião manda as regras de inventário da partida (tamanho da pilha,
+    ///   máquinas, otimizador, foguetes, modo desinstalação) e os convidados passam a usar
+    ///   essas, ignorando a configuração local. Até o anfitrião responder (ou se ele não tem
+    ///   o mod), o convidado não empilha: vale a regra original do jogo.
     /// - Baús buffer: a lista de buffers mora no anfitrião; convidados pedem para marcar
     ///   ou desmarcar e recebem a lista atualizada.
     /// Quem não tem o mod simplesmente ignora as mensagens.
@@ -22,17 +24,38 @@ namespace WardensLogistics.Core
     {
         private const string Channel = "WardensLogistics";
         private const float GraceSeconds = 30f;
+        private const float HelloRetrySeconds = 5f;
+        private const int MaxRequestsPerWindow = 6;
+        private const float RequestWindowSeconds = 3f;
+
+        /// <summary>Regras de inventário que o anfitrião impõe na partida.</summary>
+        internal sealed class Rules
+        {
+            public int StackSize;     // 0 = pilhas desligadas no anfitrião
+            public bool Machines, Optimizer, Rockets, Uninstall;
+        }
+
+        /// <summary>Regras recebidas do anfitrião (convidado), ou null (solo, anfitrião, ou ainda sem resposta).</summary>
+        public static Rules HostRules { get; private set; }
+
+        /// <summary>Convidado numa partida online: só empilha com as regras do anfitrião.</summary>
+        public static bool IsGuest
+        {
+            get { var nm = NetworkManager.Singleton; return nm != null && nm.IsListening && !nm.IsServer; }
+        }
+
+        /// <summary>Convidado sem regras do anfitrião: inventários seguem a regra original.</summary>
+        public static bool WaitingForHost => IsGuest && HostRules == null;
+
+        private static readonly Dictionary<ulong, Queue<float>> Requests = new Dictionary<ulong, Queue<float>>();
+        private static string _lastWelcome;
 
         private static CustomMessagingManager _registered;
-        private static bool _helloSent, _hostAnswered, _warnedNoHost;
-        private static float _helloAt;
-        private static int _lastBroadcastStack = int.MinValue;
+        private static bool _hostAnswered, _warnedNoHost;
+        private static float _firstHelloAt = -1f, _lastHelloAt;
         private static readonly Dictionary<ulong, float> FirstSeen = new Dictionary<ulong, float>();
         private static readonly HashSet<ulong> WithMod = new HashSet<ulong>();
         private static readonly HashSet<ulong> Warned = new HashSet<ulong>();
-
-        /// <summary>Tamanho de pilha ditado pelo anfitrião (-1: não se aplica; 0: pilhas desligadas).</summary>
-        public static int HostStack { get; private set; } = -1;
 
         public static bool Online
         {
@@ -84,18 +107,32 @@ namespace WardensLogistics.Core
 
         private static void Reset()
         {
+            if (_registered != null)
+            {
+                try { _registered.UnregisterNamedMessageHandler(Channel); } catch { }
+            }
             _registered = null;
-            _helloSent = _hostAnswered = _warnedNoHost = false;
-            _lastBroadcastStack = int.MinValue;
-            HostStack = -1;
+            ResetSession();
+        }
+
+        /// <summary>Esquece o estado da partida (troca de save ou desconexão).</summary>
+        public static void ResetSession()
+        {
+            _hostAnswered = _warnedNoHost = false;
+            _firstHelloAt = -1f;
+            _lastWelcome = null;
+            HostRules = null;
             FirstSeen.Clear();
             WithMod.Clear();
             Warned.Clear();
+            Requests.Clear();
         }
 
         // ---------- anfitrião ----------
 
         private static int EffectiveStack() => Pilhas.Stacks.Enabled ? Pilhas.Stacks.StackSize : 0;
+
+        private static string Flag(bool b) => b ? "1" : "0";
 
         private static void HostTick(NetworkManager nm)
         {
@@ -110,15 +147,33 @@ namespace WardensLogistics.Core
                     Plugin.Log.LogWarning($"[Net] Client {id} did not announce Wardens Logistics.");
                 }
             }
-            int stack = EffectiveStack();
-            if (stack != _lastBroadcastStack)
+            // Quando alguma regra muda no anfitrião (pela aba Ajustes, ou a pilha crescendo
+            // com a progressão), todos os convidados recebem as regras novas.
+            string welcome = Welcome();
+            if (welcome != _lastWelcome)
             {
-                _lastBroadcastStack = stack;
-                foreach (var id in WithMod) Send(id, Welcome());
+                _lastWelcome = welcome;
+                foreach (var id in WithMod) Send(id, welcome);
             }
+            // Convidados que saíram deixam de ser lembrados.
+            var connected = new HashSet<ulong>(nm.ConnectedClientsIds);
+            WithMod.RemoveWhere(id => !connected.Contains(id));
         }
 
-        private static string Welcome() => $"W|{Plugin.Version}|{EffectiveStack()}";
+        private static string Welcome() =>
+            $"W|{Plugin.Version}|{EffectiveStack()}|{Flag(Plugin.StackMachines.Value)}|{Flag(Plugin.StackOptimizer.Value)}|" +
+            $"{Flag(Plugin.StackRockets.Value)}|{Flag(Plugin.UninstallMode.Value)}";
+
+        /// <summary>Limite de pedidos por convidado, para um cliente com defeito não encher o disco do anfitrião.</summary>
+        private static bool Allow(ulong sender)
+        {
+            if (!Requests.TryGetValue(sender, out var q)) Requests[sender] = q = new Queue<float>();
+            float now = Time.unscaledTime;
+            while (q.Count > 0 && now - q.Peek() > RequestWindowSeconds) q.Dequeue();
+            if (q.Count >= MaxRequestsPerWindow) return false;
+            q.Enqueue(now);
+            return true;
+        }
 
         /// <summary>Manda a lista de buffers a todos os convidados com o mod.</summary>
         public static void BroadcastBuffers(string list)
@@ -132,14 +187,17 @@ namespace WardensLogistics.Core
 
         private static void ClientTick(NetworkManager nm)
         {
-            if (!_helloSent)
+            if (_hostAnswered) return;
+            float now = Time.unscaledTime;
+            if (_firstHelloAt < 0f) _firstHelloAt = now;
+            // Reenvia a apresentação até o anfitrião responder (a primeira pode chegar antes
+            // de ele estar pronto para ouvir o canal do mod).
+            if (now - _lastHelloAt >= HelloRetrySeconds && now - _firstHelloAt <= GraceSeconds)
             {
-                _helloSent = true;
-                _helloAt = Time.unscaledTime;
+                _lastHelloAt = now;
                 Send(NetworkManager.ServerClientId, $"H|{Plugin.Version}");
-                return;
             }
-            if (!_hostAnswered && !_warnedNoHost && Time.unscaledTime - _helloAt > GraceSeconds)
+            if (!_warnedNoHost && now - _firstHelloAt > GraceSeconds)
             {
                 _warnedNoHost = true;
                 Game.Notify(Text.Get("net.host_without"), null, 8f);
@@ -179,23 +237,41 @@ namespace WardensLogistics.Core
                 switch (p[0])
                 {
                     case "H" when server: // convidado se apresenta
-                        WithMod.Add(sender);
-                        if (p.Length > 1 && p[1] != Plugin.Version)
+                        if (!Allow(sender)) break;
+                        bool first = WithMod.Add(sender);
+                        if (first && p.Length > 1 && p[1] != Plugin.Version)
                             Game.Notify(Text.Get("net.version_mismatch", p[1], Plugin.Version), null, 8f);
                         Send(sender, Welcome());
                         Send(sender, "S|" + Armazem.Buffer.Serialize());
                         break;
-                    case "W" when !server: // anfitrião responde
+                    case "W" when !server && sender == NetworkManager.ServerClientId: // anfitrião responde
+                    {
+                        if (p.Length < 3 || !int.TryParse(p[2], out int stack) || stack < 0) break;
+                        bool firstAnswer = !_hostAnswered;
                         _hostAnswered = true;
-                        if (p.Length > 2 && int.TryParse(p[2], out int stack)) HostStack = stack;
-                        if (p.Length > 1 && p[1] != Plugin.Version)
+                        HostRules = new Rules
+                        {
+                            StackSize = Mathf.Min(stack, Pilhas.Stacks.MaxStackSize),
+                            Machines = p.Length > 3 ? p[3] == "1" : true,
+                            Optimizer = p.Length > 4 ? p[4] == "1" : true,
+                            Rockets = p.Length > 5 ? p[5] == "1" : true,
+                            Uninstall = p.Length > 6 && p[6] == "1",
+                        };
+                        if (firstAnswer && p[1] != Plugin.Version)
                             Game.Notify(Text.Get("net.version_mismatch", Plugin.Version, p[1]), null, 8f);
                         break;
+                    }
                     case "B" when server: // convidado marca/desmarca buffer
-                        if (p.Length > 2 && int.TryParse(p[1], out int inv))
-                            Armazem.Buffer.Set(inv, p[2] == "1");
+                    {
+                        // Só de quem se apresentou, dentro do limite de pedidos, para um baú que existe.
+                        if (!WithMod.Contains(sender) || !Allow(sender)) break;
+                        if (p.Length < 3 || !int.TryParse(p[1], out int inv) || (p[2] != "0" && p[2] != "1")) break;
+                        var inventory = InventoriesHandler.Instance != null ? InventoriesHandler.Instance.GetInventoryById(inv) : null;
+                        if (inventory == null || ContainerIndex.Find(inventory) == null) break;
+                        Armazem.Buffer.Set(inv, p[2] == "1");
                         break;
-                    case "S" when !server: // lista de buffers do anfitrião
+                    }
+                    case "S" when !server && sender == NetworkManager.ServerClientId: // lista de buffers do anfitrião
                         Armazem.Buffer.Deserialize(p.Length > 1 ? p[1] : "");
                         break;
                 }

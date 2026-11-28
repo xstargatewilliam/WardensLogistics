@@ -13,7 +13,7 @@ aplicada à sua base.
 
 Página no Nexus: https://www.nexusmods.com/planetcrafter/mods/269
 
-## Estado (0.11.0)
+## Estado (0.11.1)
 
 | Módulo | Situação |
 |---|---|
@@ -27,6 +27,18 @@ Página no Nexus: https://www.nexusmods.com/planetcrafter/mods/269
 | Etiquetar automático · buffer · copiar logística | 🧪 a testar |
 | Rotas dos drones · produção por minuto · assistente de terraformação · timelapse | 🧪 a testar |
 | 0.11.0: dividir pilhas · desinstalação segura · checagem multiplayer · aba Ajustes · buffer por lista · drone devolve item · aba Estoque · alertas · planejador · timelapse por marco · mirar no baú | 🧪 a testar |
+
+## Depois da auditoria da 0.11.0
+
+Funções novas congeladas até a beta. Ordem:
+
+| Versão | Conteúdo |
+|---|---|
+| 0.11.1 | Integridade: correções da auditoria (feito) |
+| 0.12 | Testes do roteiro em `docs/AUDITORIA-0.11.0.md`, com foco em multiplayer e saves |
+| 0.13 | Desempenho: índice de baús incremental, produção por planeta, contadores agrupados |
+| 0.14 | Logística inteligente: estoque mínimo/máximo, setores, gargalos de autocrafter, previsão de consumo, modelos de configuração |
+| 1.0 | Testes aprovados, documentação, procedimento de atualização e desinstalação |
 
 ## Rodadas até a 1.0 (A a G implementadas; falta testar)
 

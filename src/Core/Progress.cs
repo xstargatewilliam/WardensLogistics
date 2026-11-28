@@ -84,12 +84,12 @@ namespace WardensLogistics.Core
             bool pull = ContainerIndex.All().Count > 0;
             bool logistics = DroneStationUnlocked();
 
-            int configured = Mathf.Clamp(Plugin.StackSize.Value, 1, 100000);
+            int configured = Mathf.Clamp(Plugin.StackSize.Value, 1, Pilhas.Stacks.MaxStackSize);
             float fraction = StageFraction();
             int tier = fraction < 1f / 3f ? Mathf.CeilToInt(configured * 0.1f)
                      : fraction < 2f / 3f ? Mathf.CeilToInt(configured * 0.4f)
                      : configured;
-            if (_floor <= 0 && SaveAlreadyStacksBeyond(tier)) _floor = configured; // save de antes da progressão
+            if (_floor <= 0 && SaveAlreadyStacked()) _floor = configured; // save de antes da progressão
             tier = Mathf.Max(tier, _floor);
             if (tier > _floor) { _floor = tier; SaveFloor(); }
 
@@ -133,21 +133,17 @@ namespace WardensLogistics.Core
             return !found; // se o jogo mudar o nome, não trava a função para sempre
         }
 
-        private static bool SaveAlreadyStacksBeyond(int size)
+        /// <summary>
+        /// O save já usava pilhas antes da progressão? Só há certeza quando algum baú guarda
+        /// mais itens do que espaços: isso nunca acontece no jogo sem o mod. (Ter 26 ferros
+        /// num baú não prova nada: com pilhas de 25 são dois espaços, tudo normal.)
+        /// </summary>
+        private static bool SaveAlreadyStacked()
         {
             foreach (var e in ContainerIndex.All())
             {
                 var inv = e.Inventory;
-                if (inv == null) continue;
-                var counts = new Dictionary<string, int>();
-                foreach (var wo in inv.GetInsideWorldObjects())
-                {
-                    if (wo == null) continue;
-                    string k = Pilhas.Stacks.Key(wo);
-                    counts.TryGetValue(k, out int n);
-                    if (n + 1 > size) return true;
-                    counts[k] = n + 1;
-                }
+                if (inv != null && inv.GetInsideWorldObjects().Count > inv.GetSize()) return true;
             }
             return false;
         }
@@ -163,8 +159,8 @@ namespace WardensLogistics.Core
         {
             try
             {
-                var f = FloorFile();
-                return File.Exists(f) && int.TryParse(File.ReadAllText(f).Trim(), out int v) ? v : 0;
+                var text = Files.ReadWithBackup(FloorFile());
+                return text != null && int.TryParse(text.Trim(), out int v) ? v : 0;
             }
             catch { return 0; }
         }
@@ -173,9 +169,7 @@ namespace WardensLogistics.Core
         {
             try
             {
-                var f = FloorFile();
-                Directory.CreateDirectory(Path.GetDirectoryName(f));
-                File.WriteAllText(f, _floor.ToString());
+                Files.WriteAtomic(FloorFile(), _floor.ToString());
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Progress] " + e.Message); }
         }

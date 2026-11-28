@@ -89,7 +89,9 @@ namespace WardensLogistics.Logistica
         private static readonly AccessTools.FieldRef<LogisticManager, HashSet<MachineDroneStation>> StationsRef =
             AccessTools.FieldRefAccess<LogisticManager, HashSet<MachineDroneStation>>("_allDroneStations");
 
-        public static Report Analyze()
+        public static Report Analyze() => Pilhas.LogisticsPatches.WithLogisticsRules(AnalyzeNow);
+
+        private static Report AnalyzeNow()
         {
             var report = new Report();
             var lm = Managers.GetManager<LogisticManager>();

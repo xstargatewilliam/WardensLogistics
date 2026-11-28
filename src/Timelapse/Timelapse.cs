@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using BepInEx;
 using SpaceCraft;
 using UnityEngine;
@@ -43,6 +44,11 @@ namespace WardensLogistics.Timelapse
         private Camera _camera;
         private RenderTexture _rt;
 
+        // Fotos esperando a vez: uma por quadro, para várias câmeras não travarem o jogo juntas.
+        private readonly Queue<KeyValuePair<Spot, string>> _queue = new Queue<KeyValuePair<Spot, string>>();
+        private static int _encoding; // fotos sendo comprimidas e gravadas em segundo plano
+        private const int MaxEncoding = 4;
+
         public static void Create()
         {
             var go = new GameObject("WardensLogistics.Timelapse");
@@ -66,10 +72,16 @@ namespace WardensLogistics.Timelapse
             }
             var spot = new Spot { Position = cam.transform.position, Rotation = cam.transform.rotation, Fov = cam.fieldOfView };
             if (!_instance.Attach(spot, _instance._spots.Count)) return;
+            try { _instance.SaveSpot(spot); }
+            catch (Exception e)
+            {
+                // Sem conseguir gravar a câmera no disco, ela não seria lembrada: não adiciona.
+                Plugin.Log.LogWarning("[Timelapse] camera.txt: " + e.Message);
+                Game.Notify(Text.Get("tl.disk_error"), null, 5f);
+                return;
+            }
             _instance._spots.Add(spot);
-            _instance.SaveSpot(spot);
-            try { _instance.Shoot(spot, ""); }
-            catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
+            _instance._queue.Enqueue(new KeyValuePair<Spot, string>(spot, ""));
             Game.Notify(Text.Get("tl.added", _instance._spots.Count, Plugin.TimelapseMinutes.Value), null, 4f);
         }
 
@@ -100,7 +112,19 @@ namespace WardensLogistics.Timelapse
                 if (EnsureRoot()) LoadSpots();
                 _nextShot = Time.time + Interval;
             }
-            if (_spots.Count == 0) return;
+            if (_spots.Count == 0) { _queue.Clear(); return; }
+
+            // Uma foto por quadro.
+            if (_queue.Count > 0)
+            {
+                var next = _queue.Dequeue();
+                if (_spots.Contains(next.Key))
+                {
+                    try { Shoot(next.Key, next.Value); }
+                    catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
+                }
+                return;
+            }
 
             string suffix = null;
             if (Time.time >= _nextShot) suffix = "";
@@ -114,11 +138,7 @@ namespace WardensLogistics.Timelapse
             if (suffix == null) return;
 
             _nextShot = Time.time + Interval;
-            foreach (var spot in _spots)
-            {
-                try { Shoot(spot, suffix); }
-                catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] " + e.Message); }
-            }
+            foreach (var spot in _spots) _queue.Enqueue(new KeyValuePair<Spot, string>(spot, suffix));
         }
 
         private static float Interval => Mathf.Max(0.5f, Plugin.TimelapseMinutes.Value) * 60f;
@@ -143,8 +163,9 @@ namespace WardensLogistics.Timelapse
         {
             var source = Draw.PlayerCamera();
             if (source == null) return;
-            int w = Mathf.Clamp(Plugin.TimelapseWidth.Value, 320, 7680);
-            int h = Mathf.Clamp(Plugin.TimelapseHeight.Value, 180, 4320);
+            if (_encoding >= MaxEncoding) return; // disco lento: pula esta foto em vez de acumular memória
+            int w = Mathf.Clamp(Plugin.TimelapseWidth.Value, 320, 3840);
+            int h = Mathf.Clamp(Plugin.TimelapseHeight.Value, 180, 2160);
 
             if (_rt == null || _rt.width != w || _rt.height != h)
             {
@@ -177,21 +198,43 @@ namespace WardensLogistics.Timelapse
             try { _camera.Render(); }
             finally { foreach (var r in hidden) if (r != null) r.enabled = true; }
 
+            // Copia a imagem da placa de vídeo. A compressão em PNG e a gravação no disco,
+            // que são a parte pesada, vão para segundo plano.
+            byte[] raw;
+            UnityEngine.Experimental.Rendering.GraphicsFormat format;
             var previous = RenderTexture.active;
-            RenderTexture.active = _rt;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
-            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-            tex.Apply();
-            RenderTexture.active = previous;
-            _camera.targetTexture = null;
+            try
+            {
+                RenderTexture.active = _rt;
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                raw = tex.GetRawTextureData();
+                format = tex.graphicsFormat;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                _camera.targetTexture = null;
+                Destroy(tex);
+            }
 
-            byte[] png = tex.EncodeToPNG();
-            Destroy(tex);
             spot.Index++;
             string file = Path.Combine(spot.Folder, $"{spot.Index:00000}_{TerraIndex()}{suffix}.png");
-            File.WriteAllBytes(file, png);
-            if (spot.Index == 1) Game.Notify(Text.Get("tl.first", spot.Folder));
-            if (Plugin.DebugLog.Value) Plugin.Log.LogInfo("[Timelapse] " + file);
+            bool first = spot.Index == 1;
+            string folder = spot.Folder;
+            Interlocked.Increment(ref _encoding);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    byte[] png = ImageConversion.EncodeArrayToPNG(raw, format, (uint)w, (uint)h);
+                    File.WriteAllBytes(file, png);
+                    if (Plugin.DebugLog.Value) Plugin.Log.LogInfo("[Timelapse] " + file);
+                }
+                catch (Exception e) { Plugin.Log.LogWarning("[Timelapse] write: " + e.Message); }
+                finally { Interlocked.Decrement(ref _encoding); }
+            });
+            if (first) Game.Notify(Text.Get("tl.first", folder));
         }
 
         private static readonly string[] PipelineProperties =
@@ -268,7 +311,7 @@ namespace WardensLogistics.Timelapse
             {
                 spot.Folder = FolderOf(index);
                 Directory.CreateDirectory(spot.Folder);
-                spot.Index = Directory.GetFiles(spot.Folder, "*.png").Length;
+                spot.Index = HighestIndex(spot.Folder);
                 return true;
             }
             catch (Exception e)
@@ -278,10 +321,27 @@ namespace WardensLogistics.Timelapse
             }
         }
 
+        /// <summary>
+        /// Maior número já usado na pasta (não a quantidade de fotos): se o jogador apagou
+        /// fotos do meio, a próxima continua depois da última e nada é sobrescrito.
+        /// </summary>
+        private static int HighestIndex(string folder)
+        {
+            int max = 0;
+            foreach (var path in Directory.GetFiles(folder, "*.png"))
+            {
+                string name = Path.GetFileNameWithoutExtension(path);
+                int end = 0;
+                while (end < name.Length && char.IsDigit(name[end])) end++;
+                if (end > 0 && int.TryParse(name.Substring(0, end), out int n) && n > max) max = n;
+            }
+            return max;
+        }
+
         private void SaveSpot(Spot s)
         {
             var ci = CultureInfo.InvariantCulture;
-            File.WriteAllText(Path.Combine(s.Folder, "camera.txt"), string.Join(";",
+            Files.WriteAtomic(Path.Combine(s.Folder, "camera.txt"), string.Join(";",
                 s.Position.x.ToString(ci), s.Position.y.ToString(ci), s.Position.z.ToString(ci),
                 s.Rotation.x.ToString(ci), s.Rotation.y.ToString(ci), s.Rotation.z.ToString(ci), s.Rotation.w.ToString(ci),
                 s.Fov.ToString(ci)));
@@ -293,9 +353,9 @@ namespace WardensLogistics.Timelapse
             {
                 try
                 {
-                    string file = Path.Combine(FolderOf(i), "camera.txt");
-                    if (!File.Exists(file)) break; // câmeras são contíguas: 1, 2, 3...
-                    var p = File.ReadAllText(file).Trim().Split(';');
+                    string text = Files.ReadWithBackup(Path.Combine(FolderOf(i), "camera.txt"));
+                    if (text == null) break; // câmeras são contíguas: 1, 2, 3...
+                    var p = text.Trim().Split(';');
                     if (p.Length < 8) break;
                     var ci = CultureInfo.InvariantCulture;
                     float F(int k) => float.Parse(p[k], ci);

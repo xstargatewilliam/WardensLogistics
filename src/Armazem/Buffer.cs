@@ -73,16 +73,35 @@ namespace WardensLogistics.Armazem
                 if (int.TryParse(part.Trim(), out int id)) Marked.Add(id);
         }
 
+        private static float _lastPrune;
+
+        /// <summary>
+        /// Tira da lista baús que não existem mais (desmontados). Só depois de o mundo estar
+        /// carregado há um tempo, para não apagar baús que ainda estão surgindo.
+        /// </summary>
+        private static void PruneMissing()
+        {
+            if (!Core.Net.IsAuthority || Marked.Count == 0 || Time.time - _lastPrune < 60f) return;
+            _lastPrune = Time.time;
+            var handler = InventoriesHandler.Instance;
+            if (handler == null) return;
+            int removed = Marked.RemoveWhere(id => handler.GetInventoryById(id) == null);
+            if (removed == 0) return;
+            Save();
+            Core.Net.BroadcastBuffers(Serialize());
+        }
+
         /// <summary>Chamado ao carregar um mundo: lê a lista do save (só quem hospeda guarda).</summary>
         public static void OnWorldLoaded(string save)
         {
             _save = save;
+            _lastPrune = Time.time; // espera um minuto antes da primeira limpeza
             if (!Core.Net.IsAuthority) return; // convidado: a lista vem do anfitrião
             Marked.Clear();
             try
             {
-                var f = FilePath();
-                if (File.Exists(f)) Deserialize(File.ReadAllText(f));
+                var text = Core.Files.ReadWithBackup(FilePath());
+                if (text != null) Deserialize(text);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
         }
@@ -96,12 +115,7 @@ namespace WardensLogistics.Armazem
 
         private static void Save()
         {
-            try
-            {
-                var f = FilePath();
-                Directory.CreateDirectory(Path.GetDirectoryName(f));
-                File.WriteAllText(f, Serialize());
-            }
+            try { Core.Files.WriteAtomic(FilePath(), Serialize()); }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Buffer] " + e.Message); }
         }
 
@@ -133,6 +147,7 @@ namespace WardensLogistics.Armazem
         {
             if (Time.time - _lastSync < 2f || demand == null || supply == null) return;
             _lastSync = Time.time;
+            PruneMissing();
             foreach (var inv in demand)
                 if (IsBuffer(inv) && !supply.Contains(inv)) supply.Add(inv);
             for (int i = supply.Count - 1; i >= 0; i--)

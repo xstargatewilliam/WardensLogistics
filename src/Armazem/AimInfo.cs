@@ -99,7 +99,11 @@ namespace WardensLogistics.Armazem
             int supply = entity != null && logistics ? entity.GetSupplyGroups().Count : 0;
             int priority = entity != null ? entity.GetPriority() : 0;
 
-            string signature = $"{inv.GetId()}|{items.Count}|{demand}|{supply}|{priority}|{buffer}|{c.DisplayName}|{Pilhas.Stacks.StackSize}";
+            // A assinatura inclui o conteúdo (não só a quantidade): trocar um ferro por um
+            // titânio também atualiza o painel.
+            int content = 17;
+            unchecked { foreach (var wo in items) if (wo != null) content = content * 31 + wo.GetId(); }
+            string signature = $"{inv.GetId()}|{items.Count}|{content}|{demand}|{supply}|{priority}|{buffer}|{c.DisplayName}|{Pilhas.Stacks.StackSize}";
             EnsureCanvas();
             if (!_canvas.activeSelf) _canvas.SetActive(true);
             if (signature == _signature) return;

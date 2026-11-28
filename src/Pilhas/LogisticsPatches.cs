@@ -24,6 +24,19 @@ namespace WardensLogistics.Pilhas
         /// <summary>Dentro da conta da logística.</summary>
         public static bool InScope => _scope > 0;
 
+        /// <summary>
+        /// Roda uma análise com as mesmas regras que os drones usam (capacidade por pilha,
+        /// buffer oferecendo o que pede). Usado pelo Raio-x, para o diagnóstico não divergir.
+        /// </summary>
+        public static T WithLogisticsRules<T>(Func<T> analysis)
+        {
+            _scope++;
+            var demand = CurrentDemand;
+            CurrentDemand = null; // nenhum baú de pedido "atual": buffers contam como fornecedores
+            try { return analysis(); }
+            finally { _scope--; CurrentDemand = demand; }
+        }
+
         /// <summary>Baú de pedido que a logística está atendendo agora (para o buffer).</summary>
         public static Inventory CurrentDemand { get; private set; }
 
@@ -119,8 +132,19 @@ namespace WardensLogistics.Pilhas
                 {
                     var target = FindReturnPlace(drone, item);
                     if (target == null) return true;
-                    InventoriesHandler.Instance.TransferItem(drone.GetDroneInventory(), target, item);
-                    if (Plugin.DebugLog.Value) Plugin.Log.LogInfo($"[Drone] Returned {item.GetGroup()?.GetId()} to inventory {target.GetId()} instead of destroying it.");
+                    var droneInventory = drone.GetDroneInventory();
+                    // Se a devolução falhar (o baú encheu nesse meio-tempo), o item é destruído
+                    // como no jogo original, para o drone não ficar preso carregando-o.
+                    InventoriesHandler.Instance.TransferItem(droneInventory, target, item, ok =>
+                    {
+                        if (ok)
+                        {
+                            if (Plugin.DebugLog.Value) Plugin.Log.LogInfo($"[Drone] Returned {item.GetGroup()?.GetId()} to inventory {target.GetId()} instead of destroying it.");
+                            return;
+                        }
+                        if (droneInventory != null && droneInventory.GetInsideWorldObjects().Contains(item))
+                            WorldObjectsHandler.Instance.DestroyWorldObject(item); // _rescueItem já é null: não entra de novo aqui
+                    });
                     return false;
                 }
                 catch (Exception e)

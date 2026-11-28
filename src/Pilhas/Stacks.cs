@@ -50,35 +50,66 @@ namespace WardensLogistics.Pilhas
         private static int _backpackId = -1;
         private static int _backpackFrame = -1;
 
-        /// <summary>Convidado em multiplayer usa o tamanho ditado pelo anfitrião (0 = pilhas desligadas lá).</summary>
-        public static bool Enabled => Core.Net.HostStack >= 0 ? Core.Net.HostStack > 1 : Plugin.StackEnabled.Value && StackSize > 1;
-        public static int StackSize => Core.Net.HostStack > 0
-            ? Core.Net.HostStack
-            : Core.Progress.StackSize(Mathf.Clamp(Plugin.StackSize.Value, 1, 100000));
+        /// <summary>Maior pilha aceita. Cada item continua sendo um objeto do jogo, então pilhas enormes pesam no save.</summary>
+        public const int MaxStackSize = 1000;
+
+        /// <summary>
+        /// Pilhas ligadas. Convidado em multiplayer só empilha depois que o anfitrião
+        /// confirmou que tem o mod e mandou as regras da partida; até lá (ou se o anfitrião
+        /// não tem o mod) vale a regra original do jogo.
+        /// </summary>
+        public static bool Enabled
+        {
+            get
+            {
+                var rules = Core.Net.HostRules;
+                if (rules != null) return rules.StackSize > 1;
+                if (Core.Net.IsGuest) return false; // convidado sem regras do anfitrião: regra original
+                return Plugin.StackEnabled.Value && StackSize > 1;
+            }
+        }
+
+        public static int StackSize
+        {
+            get
+            {
+                var rules = Core.Net.HostRules;
+                if (rules != null) return Mathf.Clamp(rules.StackSize, 1, MaxStackSize);
+                return Core.Progress.StackSize(Mathf.Clamp(Plugin.StackSize.Value, 1, MaxStackSize));
+            }
+        }
+
+        private static bool StackMachines => Core.Net.HostRules?.Machines ?? Plugin.StackMachines.Value;
+        private static bool StackOptimizer => Core.Net.HostRules?.Optimizer ?? Plugin.StackOptimizer.Value;
+        private static bool StackRockets => Core.Net.HostRules?.Rockets ?? Plugin.StackRockets.Value;
 
         /// <summary>
         /// Modo desinstalação: nada novo entra num inventário que já passou da capacidade
         /// original; o jogador esvazia o excesso com calma e depois remove o mod.
         /// </summary>
-        public static bool UninstallMode => Plugin.UninstallMode.Value;
+        public static bool UninstallMode => Core.Net.HostRules?.Uninstall ?? Plugin.UninstallMode.Value;
+
+        /// <summary>
+        /// Esquece tudo o que foi registrado (chamado antes de carregar um save): ids de
+        /// inventário de um mundo não valem para outro.
+        /// </summary>
+        public static void ResetAll()
+        {
+            StackableInventories.Clear();
+            MachineInventories.Clear();
+            OptimizerInventories.Clear();
+            RocketInventories.Clear();
+            Generators.Clear();
+            Snapshots.Clear();
+            _backpackId = -1;
+            _backpackFrame = -1;
+        }
+
+        /// <summary>O conteúdo do inventário mudou: a contagem guardada deixa de valer.</summary>
+        public static void Invalidate(int inventoryId) => Snapshots.Remove(inventoryId);
 
         /// <summary>Máquinas que produzem itens (para o alerta de "máquina cheia"): inventário -> objeto.</summary>
         public static readonly Dictionary<int, GameObject> Generators = new Dictionary<int, GameObject>();
-
-        /// <summary>Inventários de máquinas e foguetes acima da capacidade original.</summary>
-        public static int MachinesOverCapacity()
-        {
-            int n = 0;
-            var handler = InventoriesHandler.Instance;
-            if (handler == null) return 0;
-            foreach (var set in new[] { MachineInventories, OptimizerInventories, RocketInventories })
-                foreach (int id in set)
-                {
-                    var inv = handler.GetInventoryById(id);
-                    if (inv != null && inv.GetInsideWorldObjects().Count > inv.GetSize()) n++;
-                }
-            return n;
-        }
 
         /// <summary>Marca um inventário como empilhável (baús são registrados ao surgir no mundo).</summary>
         public static void Register(Inventory inventory)
@@ -124,9 +155,9 @@ namespace WardensLogistics.Pilhas
         {
             if (!Enabled) return false;
             if (StackableInventories.Contains(inventoryId)) return true;
-            if (MachineInventories.Contains(inventoryId)) return Plugin.StackMachines.Value;
-            if (OptimizerInventories.Contains(inventoryId)) return Plugin.StackOptimizer.Value;
-            if (RocketInventories.Contains(inventoryId)) return Plugin.StackRockets.Value;
+            if (MachineInventories.Contains(inventoryId)) return StackMachines;
+            if (OptimizerInventories.Contains(inventoryId)) return StackOptimizer;
+            if (RocketInventories.Contains(inventoryId)) return StackRockets;
             return inventoryId == BackpackId();
         }
 
@@ -322,14 +353,17 @@ namespace WardensLogistics.Pilhas
             string key = Key(representative);
             int size = StackSize;
 
-            // Descobre em qual pilha (1ª, 2ª...) do tipo o representante está.
-            int position = 0, stackIndex = 0;
+            // Descobre em qual pilha (1ª, 2ª...) do tipo o representante está. Se ele já não
+            // está no inventário (outro jogador tirou antes de a tela atualizar), devolve
+            // vazio: melhor não mover nada do que mover a pilha errada.
+            int position = 0, stackIndex = -1;
             foreach (var wo in items)
             {
                 if (wo == null || Key(wo) != key) continue;
                 if (wo == representative) { stackIndex = position / size; break; }
                 position++;
             }
+            if (stackIndex < 0) return result;
             position = 0;
             foreach (var wo in items)
             {

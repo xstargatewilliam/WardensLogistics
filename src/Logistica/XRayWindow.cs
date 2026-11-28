@@ -457,6 +457,8 @@ namespace WardensLogistics.Logistica
                 list.Add(config[def]);
             }
             Paragraph(_content, Text.Get("set.intro"), 14f, Muted);
+            if (Plugin.PatchFailures.Count > 0)
+                Paragraph(_content, Text.Get("set.patch_failed", string.Join(", ", Plugin.PatchFailures)), 15f, Critical);
             foreach (var section in bySection)
             {
                 Section(section.Key);
@@ -578,11 +580,30 @@ namespace WardensLogistics.Logistica
                 if (c.Inventory != null && c.Inventory.GetInsideWorldObjects().Count > c.Inventory.GetSize()) over.Add(c);
             var backpack = Game.Backpack;
             int backpackExcess = backpack != null ? backpack.GetInsideWorldObjects().Count - backpack.GetSize() : 0;
-            int machines = Pilhas.Stacks.MachinesOverCapacity();
 
-            if (over.Count == 0 && backpackExcess <= 0 && machines == 0)
+            // Varredura do save inteiro: todos os inventários que o jogo tem em memória, de
+            // todos os planetas, inclusive máquinas e foguetes, não só os baús perto daqui.
+            int others = 0, othersExcess = 0, huge = 0;
+            var seen = new HashSet<int>();
+            foreach (var c in over) seen.Add(c.Inventory.GetId());
+            if (backpack != null) seen.Add(backpack.GetId());
+            var all = InventoriesHandler.Instance != null ? InventoriesHandler.Instance.GetAllInventories() : null;
+            if (all != null)
+                foreach (var inv in all.Values)
+                {
+                    if (inv == null) continue;
+                    int count = inv.GetInsideWorldObjects().Count, size = inv.GetSize();
+                    if (count > 8000) huge++;
+                    if (seen.Contains(inv.GetId()) || size <= 0 || count <= size) continue;
+                    others++;
+                    othersExcess += count - size;
+                }
+            bool partialView = Core.Net.IsGuest; // convidado só conhece parte dos inventários
+
+            if (over.Count == 0 && backpackExcess <= 0 && others == 0 && huge == 0)
             {
                 Paragraph(_content, Text.Get("un.safe"), 16f, Ok);
+                if (partialView) Paragraph(_content, Text.Get("un.guest"), 14f, Muted);
                 return;
             }
 
@@ -590,7 +611,9 @@ namespace WardensLogistics.Logistica
             foreach (var c in over) excess += c.Inventory.GetInsideWorldObjects().Count - c.Inventory.GetSize();
             Paragraph(_content, Text.Get("un.summary", over.Count, excess), 16f, Warning);
             if (backpackExcess > 0) Paragraph(_content, Text.Get("un.backpack", backpackExcess), 16f, Warning);
-            if (machines > 0) Paragraph(_content, Text.Get("un.machines", machines), 16f, Warning);
+            if (others > 0) Paragraph(_content, Text.Get("un.other_inv", others, othersExcess), 16f, Warning);
+            if (huge > 0) Paragraph(_content, Text.Get("un.big", huge), 16f, Critical);
+            if (partialView) Paragraph(_content, Text.Get("un.guest"), 14f, Muted);
 
             if (over.Count > 0)
             {

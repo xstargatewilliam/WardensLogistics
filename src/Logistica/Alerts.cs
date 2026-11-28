@@ -95,8 +95,11 @@ namespace WardensLogistics.Logistica
             }
             if (dead != null) foreach (int id in dead) Pilhas.Stacks.Generators.Remove(id);
 
-            if (full > _fullMachines && !quiet && Time.unscaledTime - _lastMachineAlert > MachineCooldown)
+            if (full > _fullMachines && !quiet)
             {
+                // Durante o intervalo entre avisos, a base de comparação não avança: a máquina
+                // que encheu agora ainda é avisada quando o intervalo acabar.
+                if (Time.unscaledTime - _lastMachineAlert < MachineCooldown) return;
                 _lastMachineAlert = Time.unscaledTime;
                 string name = example != null ? Readable.GetGroupName(example) : "?";
                 Game.Notify(Text.Get(full == 1 ? "alert.machine_full" : "alert.machines_full", full, name),

@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 0.11.1 (confiabilidade)
+Versão só de correções, a partir de uma auditoria técnica da 0.11.0 (detalhes item a item em `docs/AUDITORIA-0.11.0.md`).
+- **Construir puxando dos baús:** se outro jogador tirar o item do baú no meio do caminho, o mod cobra a diferença em outro baú ou na mochila (antes a construção saía de graça).
+- **Drone:** a devolução do item espera a resposta; se falhar, segue o jogo original e o drone não trava.
+- **Multiplayer:** o anfitrião manda todas as regras de inventário e os convidados as seguem; convidado não empilha até receber as regras (anfitrião sem o mod = regra original). Mensagens validadas e com limite por segundo.
+- **Progressão:** corrigido o caso em que um baú com mais itens que o tamanho da pilha liberava pilhas cheias logo de cara.
+- **Pilhas:** contagem refeita a cada mudança no inventário; clicar num item que outro jogador já tirou não move outra pilha; máximo de 1000 por pilha.
+- **Saves:** registros de inventários apagados ao trocar de save; buffers, progressão e câmeras gravados de forma atômica com cópia `.bak`.
+- **Desinstalação segura:** confere o save inteiro (todos os planetas, máquinas, foguetes) e avisa inventários com mais de 8000 itens.
+- **Guardar rápido:** o aviso mostra o que o servidor confirmou e quantos itens foram recusados.
+- **Raio-x:** usa as mesmas regras dos drones (pilhas e buffers), sem falsos alarmes.
+- **Timelapse:** não sobrescreve fotos depois de apagar algumas; uma câmera por quadro e PNG gravado em segundo plano (sem travadas); máximo 3840×2160.
+- **Atualizações do jogo:** se algo mudar no jogo, só a função afetada desliga, com aviso no log e na aba Ajustes.
+- Painel de mira e alertas de máquina cheia não perdem mudanças.
+
 ## 0.11.0
 - **Dividir pilhas:** na janela de baú, Alt+clique move metade da pilha e Ctrl+clique move um item só (clique continua movendo a pilha inteira; Shift, tudo do tipo).
 - **Desinstalação segura:** em Ctrl+N > Ajustes, uma seção lista os baús, a mochila e as máquinas acima da capacidade original do jogo, com botão para marcar os baús no mundo. O "modo desinstalação" (`UninstallMode`) impede que entrem itens novos nesses inventários enquanto você esvazia.

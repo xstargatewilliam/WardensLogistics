@@ -69,6 +69,37 @@ namespace WardensLogistics.Pilhas
         }
 
         /// <summary>
+        /// A contagem de pilhas de cada inventário é guardada para não recontar baús enormes a
+        /// cada pergunta. Qualquer mudança no conteúdo (entrar, sair, reordenar) apaga essa
+        /// contagem, então trocar um item por outro no mesmo instante não deixa a conta velha.
+        /// </summary>
+        [HarmonyPatch]
+        private static class InvalidateOnChange
+        {
+            private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.AddItem));
+                yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.RemoveItem));
+                yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.RemoveItems), new[] { typeof(System.Collections.ObjectModel.ReadOnlyCollection<WorldObject>) });
+                yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.RemoveItems), new[] { typeof(List<Group>) });
+                yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.AutoSort));
+            }
+
+            private static void Postfix(int ____inventoryId) => Stacks.Invalidate(____inventoryId);
+        }
+
+        /// <summary>Antes de carregar um save, esquece os inventários do mundo anterior.</summary>
+        [HarmonyPatch(typeof(SavedDataHandler), nameof(SavedDataHandler.LoadSavedData))]
+        private static class ResetOnLoad
+        {
+            private static void Prefix()
+            {
+                Stacks.ResetAll();
+                Core.Net.ResetSession();
+            }
+        }
+
+        /// <summary>
         /// Quando a mochila diminui (troca de equipamento), o jogo solta no chão o que passou
         /// do novo tamanho. Com pilhas, só sai o que não cabe nas pilhas.
         /// </summary>

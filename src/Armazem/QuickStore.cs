@@ -52,9 +52,7 @@ namespace WardensLogistics.Armazem
             foreach (var c in containers)
                 targets.Add(new Target { Inventory = c.Inventory, NameLower = c.NameLower, Room = new Pilhas.CapacityPlanner(c.Inventory) });
 
-            var stored = StoreInto(targets);
-            Report(stored, "store.nothing");
-            Plugin.Debug($"[QuickStore] Nearby: stored {stored.Count} item type(s) into {targets.Count} container(s).");
+            StoreInto(targets, "store.nothing");
         }
 
         /// <summary>Deposita no baú que está aberto na tela só o que combina com ele.</summary>
@@ -70,17 +68,49 @@ namespace WardensLogistics.Armazem
                 Room = new Pilhas.CapacityPlanner(container),
             };
 
-            var stored = StoreInto(new List<Target> { target });
-            Report(stored, "deposit.nothing");
-            Plugin.Debug($"[QuickStore] Open container {container.GetId()}: stored {stored.Count} item type(s).");
+            StoreInto(new List<Target> { target }, "deposit.nothing");
         }
 
-        private static Dictionary<Group, int> StoreInto(List<Target> targets)
+        /// <summary>
+        /// Conta as respostas do servidor. O aviso na tela só sai quando todas chegaram, e
+        /// mostra o que de fato foi guardado (e quantos itens o servidor recusou, se algum).
+        /// </summary>
+        private sealed class Batch
         {
-            var stored = new Dictionary<Group, int>();
+            public int Pending;
+            public int Refused;
+            public bool Sealed;
+            public string EmptyKey;
+            public readonly Dictionary<Group, int> Confirmed = new Dictionary<Group, int>();
+
+            public void Done(Group group, bool ok)
+            {
+                Pending--;
+                if (ok)
+                {
+                    Confirmed.TryGetValue(group, out int n);
+                    Confirmed[group] = n + 1;
+                }
+                else Refused++;
+                TryFinish();
+            }
+
+            public void TryFinish()
+            {
+                if (!Sealed || Pending > 0) return;
+                Sealed = false; // só uma vez
+                Report(Confirmed, EmptyKey);
+                if (Refused > 0) Game.Notify(Text.Get("store.refused", Refused));
+                Plugin.Debug($"[QuickStore] Stored {Confirmed.Count} item type(s); {Refused} refused by the server.");
+            }
+        }
+
+        private static void StoreInto(List<Target> targets, string emptyKey)
+        {
+            var batch = new Batch { EmptyKey = emptyKey };
             var backpack = Game.Backpack;
             var handler = InventoriesHandler.Instance;
-            if (backpack == null || handler == null) return stored;
+            if (backpack == null || handler == null) return;
 
             var excluded = ParseExcluded(Plugin.QuickStoreExcluded.Value);
 
@@ -99,14 +129,15 @@ namespace WardensLogistics.Armazem
                     if (!t.Inventory.GetIsAuthorized(item)) continue;
                     if (!t.Room.TryReserve(item)) continue;
 
-                    handler.TransferItem(backpack, t.Inventory, item);
+                    batch.Pending++;
+                    var g = group;
+                    handler.TransferItem(backpack, t.Inventory, item, ok => batch.Done(g, ok));
                     t.Planned.Add(group);
-                    stored.TryGetValue(group, out int n);
-                    stored[group] = n + 1;
                     break;
                 }
             }
-            return stored;
+            batch.Sealed = true;
+            batch.TryFinish(); // nada enviado: avisa na hora
         }
 
         private static void Report(Dictionary<Group, int> stored, string emptyKey)

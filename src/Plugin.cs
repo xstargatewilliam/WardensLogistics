@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.11.0";
+        public const string Version = "0.11.1";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -176,8 +176,10 @@ namespace WardensLogistics
             StackEnabled = Config.Bind("7. Stacking", "Enabled", true,
                 "Empilhar itens iguais num mesmo espaço do inventário (mochila, baús e máquinas).\n" +
                 "Stack identical items in one inventory slot (backpack, containers and machines).");
-            StackSize = Config.Bind("7. Stacking", "StackSize", 250,
-                "Quantos itens iguais cabem em um espaço.\nHow many identical items fit in one slot.");
+            StackSize = Config.Bind("7. Stacking", "StackSize", 250, new ConfigDescription(
+                "Quantos itens iguais cabem em um espaço (até 1000: cada item continua sendo um objeto no save).\n" +
+                "How many identical items fit in one slot (up to 1000: every item is still an object in the save).",
+                new AcceptableValueRange<int>(1, Pilhas.Stacks.MaxStackSize)));
             StackFontSize = Config.Bind("7. Stacking", "FontSize", 22,
                 "Tamanho do número da pilha no inventário.\nSize of the stack number in the inventory.");
             StackMachines = Config.Bind("7. Stacking", "StackMachines", true,
@@ -204,8 +206,8 @@ namespace WardensLogistics
                 "Ctrl + this key saves the current point of view as the timelapse camera.");
             TimelapseMinutes = Config.Bind("9. Timelapse", "IntervalMinutes", 5f,
                 "Minutos de jogo entre uma foto e outra.\nGame minutes between photos.");
-            TimelapseWidth = Config.Bind("9. Timelapse", "Width", 1920, "Largura da foto.\nPhoto width.");
-            TimelapseHeight = Config.Bind("9. Timelapse", "Height", 1080, "Altura da foto.\nPhoto height.");
+            TimelapseWidth = Config.Bind("9. Timelapse", "Width", 1920, "Largura da foto (até 3840).\nPhoto width (up to 3840).");
+            TimelapseHeight = Config.Bind("9. Timelapse", "Height", 1080, "Altura da foto (até 2160).\nPhoto height (up to 2160).");
             DroneRescue = Config.Bind("6. Logistics X-Ray", "DronesReturnItems", true,
                 "Quando um drone não acha onde entregar, devolve o item a um baú em vez de destruí-lo (o jogo original destrói).\n" +
                 "When a drone finds nowhere to deliver, it returns the item to a container instead of destroying it (the base game destroys it).");
@@ -221,7 +223,7 @@ namespace WardensLogistics
             Text.Init(Path.GetDirectoryName(Info.Location));
             Logistica.XRayHud.SetIconFolder(Path.GetDirectoryName(Info.Location));
 
-            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+            ApplyPatches();
             Busca.FinderOverlay.Create();
             Logistica.XRayOverlay.Create();
             KeyHints.Create();
@@ -232,6 +234,37 @@ namespace WardensLogistics
             Armazem.AimInfo.Create();
             Log.LogInfo($"{Name} {Version} loaded.");
         }
+
+        /// <summary>
+        /// Aplica os patches classe por classe. Se uma atualização do jogo renomear algo que
+        /// um patch usa, só aquela função deixa de funcionar (com aviso no log); o resto do
+        /// mod continua. Com PatchAll, o primeiro erro interromperia todos os seguintes.
+        /// </summary>
+        private void ApplyPatches()
+        {
+            var harmony = new Harmony(Guid);
+            int ok = 0;
+            var failed = new System.Collections.Generic.List<string>();
+            foreach (var type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                if (!type.IsDefined(typeof(HarmonyPatch), false)) continue;
+                try
+                {
+                    harmony.CreateClassProcessor(type).Patch();
+                    ok++;
+                }
+                catch (System.Exception e)
+                {
+                    failed.Add(type.FullName);
+                    Log.LogError($"Patch {type.FullName} failed (game update?). That feature is off: {e.GetBaseException().Message}");
+                }
+            }
+            PatchFailures = failed;
+            Log.LogInfo($"Patches: {ok} applied, {failed.Count} failed.");
+        }
+
+        /// <summary>Classes de patch que não puderam ser aplicadas (mostradas em Ajustes).</summary>
+        internal static System.Collections.Generic.List<string> PatchFailures = new System.Collections.Generic.List<string>();
 
         /// <summary>Raio dos baús para construir e craftar.</summary>
         internal static float PullRadius => UnityEngine.Mathf.Max(1f, PullRange.Value);

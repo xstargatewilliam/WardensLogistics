@@ -83,6 +83,61 @@ namespace WardensLogistics.Armazem
             }
         }
 
+        /// <summary>
+        /// Tira os itens de um baú. O jogo (como no original) não espera essa resposta para
+        /// construir, então se o servidor recusar (outro jogador pegou o item no meio do
+        /// caminho), a construção já aconteceu: o mod cobra a diferença procurando o mesmo
+        /// item em outro baú próximo e, por último, na mochila. Assim nada sai de graça.
+        /// </summary>
+        private static void RemoveFromContainer(Inventory source, List<WorldObject> items, bool destroy, int retriesLeft)
+        {
+            int invId = source.GetId();
+            var groups = new List<Group>(items.Count);
+            foreach (var wo in items) groups.Add(wo.GetGroup());
+            InventoriesHandler.Instance.RemoveItemsFromInventory(items.AsReadOnly(), source, destroy, displayInformation: true, ok =>
+            {
+                if (Trace.On) Plugin.Log.LogInfo($"[Pull] Server reply for container {invId} ({items.Count} item(s)): success={ok} | {Trace.State()}");
+                if (!ok) Compensate(groups, destroy, retriesLeft);
+            });
+        }
+
+        private static void Compensate(List<Group> groups, bool destroy, int retriesLeft)
+        {
+            try
+            {
+                var plan = new Dictionary<Inventory, List<WorldObject>>();
+                var taken = new HashSet<WorldObject>();
+                var missing = new List<Group>();
+                var containers = retriesLeft > 0 ? ContainerIndex.Nearby(Plugin.PullRadius) : new List<ContainerEntry>();
+                foreach (var g in groups)
+                {
+                    WorldObject found = null;
+                    Inventory source = null;
+                    foreach (var c in containers)
+                    {
+                        foreach (var wo in c.Inventory.GetInsideWorldObjects())
+                            if (wo != null && wo.GetGroup() == g && !taken.Contains(wo)) { found = wo; break; }
+                        if (found != null) { source = c.Inventory; break; }
+                    }
+                    if (found == null) { missing.Add(g); continue; }
+                    taken.Add(found);
+                    if (!plan.TryGetValue(source, out var list)) plan[source] = list = new List<WorldObject>();
+                    list.Add(found);
+                }
+                _guard++;
+                try
+                {
+                    foreach (var pair in plan) RemoveFromContainer(pair.Key, pair.Value, destroy, retriesLeft - 1);
+                    // O que não está em nenhum baú sai da mochila (o servidor tira o que houver).
+                    if (missing.Count > 0 && Game.Backpack != null)
+                        InventoriesHandler.Instance.RemoveItemsFromInventory(missing, Game.Backpack, destroy, displayInformation: true);
+                }
+                finally { _guard--; }
+                Plugin.Log.LogWarning($"[Pull] A container refused the removal (someone took the items first). Charged {taken.Count} from other containers, {missing.Count} from the backpack.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[Pull] compensate: " + e.Message); }
+        }
+
         [HarmonyPatch(typeof(InventoriesHandler), nameof(InventoriesHandler.RemoveItemsFromInventory),
             new[] { typeof(List<Group>), typeof(Inventory), typeof(bool), typeof(bool), typeof(Action<bool>) })]
         private static class Consumption
@@ -133,12 +188,7 @@ namespace WardensLogistics.Armazem
                 try
                 {
                     foreach (var pair in plan)
-                    {
-                        int invId = pair.Key.GetId();
-                        int n = pair.Value.Count;
-                        InventoriesHandler.Instance.RemoveItemsFromInventory(pair.Value.AsReadOnly(), pair.Key, destroy, displayInformation: true,
-                            ok => { if (Trace.On) Plugin.Log.LogInfo($"[Pull] Server reply for container {invId} ({n} item(s)): success={ok} | {Trace.State()}"); });
-                    }
+                        RemoveFromContainer(pair.Key, pair.Value, destroy, retriesLeft: 2);
                 }
                 finally { _guard--; }
 
