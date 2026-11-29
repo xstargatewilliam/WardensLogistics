@@ -317,90 +317,53 @@ namespace WardensLogistics.Logistica
 
         private static void TerraformTab()
         {
-            var r = Terraformacao.Terraform.Analyze(_planHours * 3600.0);
+            var r = Terraformacao.Terraform.Analyze();
             if (!r.Available) { Paragraph(_content, Text.Get("tf.loading"), 16f, Muted); return; }
 
-            // Sugestão
+            // Sugestão: levar todas as medidas ao ritmo da mais rápida, e a energia para aguentar.
             Section(Text.Get("tf.suggestion"));
+            string gen = r.EnergyBuilder != null ? Readable.GetGroupName(r.EnergyBuilder) : null;
             if (r.EnergyShort)
             {
-                var names = new List<string>();
-                foreach (var s in r.Unpowered) names.Add(s.Name.ToLowerInvariant());
-                string builder = r.EnergyBuilder != null
-                    ? Text.Get("tf.energy_build", Readable.GetGroupName(r.EnergyBuilder), r.EnergyBuilderRateText)
-                    : Text.Get("tf.energy_any");
-                Paragraph(_content, names.Count > 0
-                    ? Text.Get("tf.energy_short_units", string.Join(", ", names), builder)
-                    : Text.Get("tf.energy_short", builder), 17f, Critical);
+                int n = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, 0, r.EnergyBuilderRate);
+                Paragraph(_content, gen != null && n > 0 ? Text.Get("tf.energy_short", n, gen) : Text.Get("tf.energy_short_any"), 17f, Critical);
             }
-            foreach (var w in r.Waiting)
-                Paragraph(_content, Text.Get("tf.waiting", w.Built, w.Name.ToLowerInvariant()), 15f, Muted);
-            if (r.Stalled.Count == 1)
-                Paragraph(_content, Text.Get("tf.stalled", r.Stalled[0].Name, Builder(r.Stalled[0])), 17f, Warning);
-            else if (r.Stalled.Count > 1)
+            else
             {
-                var list = new List<string>();
-                foreach (var s in r.Stalled) list.Add($"<b>{Builder(s)}</b> ({s.Name.ToLowerInvariant()})");
-                Paragraph(_content, Text.Get("tf.stalled_many", string.Join(", ", list)), 17f, Warning);
-            }
-            // Equilíbrio: puxar a medida mais atrasada até alcançar a segunda mais atrasada.
-            if (r.Lagging != null && !r.EnergyShort)
-            {
-                if (r.Balanced)
+                if (r.CatchUp.Count > 0)
+                {
+                    Paragraph(_content, r.Leader != null ? Text.Get("tf.balance", r.Leader.Name.ToLowerInvariant(), r.Leader.Rate) : Text.Get("tf.start"), 17f, Color.white);
+                    foreach (var (row, extra) in r.CatchUp)
+                        Paragraph(_content, Text.Get("tf.balance_line", row.Name, extra, Readable.GetGroupName(row.BestBuilder)), 17f, Color.white);
+                }
+                else if (r.Leader != null)
                     Paragraph(_content, Text.Get("tf.balanced"), 17f, Ok);
-                else
-                    Paragraph(_content, Text.Get("tf.balance",
-                        r.Lagging.Name, Terraformacao.Terraform.Duration(Terraformacao.Terraform.EtaOf(r.Lagging)), What(r.Lagging),
-                        r.Extra, Readable.GetGroupName(r.Lagging.BestBuilder),
-                        r.CatchUpTo.Name.ToLowerInvariant(), Terraformacao.Terraform.Duration(r.TargetEta)), 17f, Color.white);
+
+                if (r.Waiting.Count > 0) Paragraph(_content, Text.Get("tf.waiting"), 15f, Muted);
+
+                if (r.EnergyNetText != null && (r.CatchUp.Count > 0 || r.GeneratorsNeeded != 0))
+                {
+                    if (r.GeneratorsNeeded > 0 && gen != null)
+                        Paragraph(_content, Text.Get("tf.energy_more", r.GeneratorsNeeded, gen), 16f, Warning);
+                    else if (r.GeneratorsNeeded != 0)
+                        Paragraph(_content, Text.Get("tf.energy_no_gen", r.EnergyAfterText), 16f, Warning);
+                    else
+                        Paragraph(_content, Text.Get("tf.energy_ok", r.EnergyAfterText), 16f, Muted);
+                }
             }
 
-            // Todos os marcos das medidas cumpridos: o índice vira a régua (prazo = botões do Planejador).
-            if (r.TiRow != null && !r.EnergyShort)
-            {
-                string stage = What(r.TiRow);
-                string eta = r.TiRow.PerSecond > 0 ? Terraformacao.Terraform.Duration(r.TiRow.Eta) : Text.Get("tf.stopped");
-                string gen = Readable.GetGroupName(r.TiBuilder);
-                if (r.TiExtra > 0)
-                    Paragraph(_content, Text.Get("tf.ti_rule", stage, eta, gen, r.TiBuilderRateText, r.TiExtra,
-                        Terraformacao.Terraform.Duration(r.TiTarget)), 17f, Color.white);
-                else
-                    Paragraph(_content, Text.Get("tf.ti_rule_ok", stage, eta, gen, r.TiBuilderRateText,
-                        Terraformacao.Terraform.Duration(r.TiTarget)), 17f, Ok);
-            }
-
-            // Energia para aguentar tudo funcionando (inclusive o que foi sugerido acima).
-            if (!r.EnergyShort && r.EnergyNetText != null)
-            {
-                string gen = r.EnergyBuilder != null ? Readable.GetGroupName(r.EnergyBuilder) : "?";
-                if (r.GeneratorsNeeded > 0)
-                    Paragraph(_content, Text.Get(r.EnergyExtraUse > 0 ? "tf.energy_more" : "tf.energy_more_now",
-                        r.EnergyExtraUseText, r.EnergyNetText, r.GeneratorsNeeded, gen, r.EnergyBuilderRateText), 16f, Warning);
-                else if (r.GeneratorsNeeded < 0)
-                    Paragraph(_content, Text.Get("tf.energy_no_gen", r.EnergyExtraUseText, r.EnergyNetText), 16f, Warning);
-                else
-                    Paragraph(_content, Text.Get(r.EnergyExtraUse > 0 ? "tf.energy_ok" : "tf.energy_ok_now",
-                        r.EnergyNetText, r.EnergyAfterText, gen, r.EnergyBuilderRateText ?? ""), 16f, Accent);
-            }
-
-            if (r.Soonest != null)
-                Paragraph(_content, Text.Get("tf.soonest", What(r.Soonest), Terraformacao.Terraform.Duration(r.Soonest.Eta), r.Soonest.Name), 15f, Muted);
-            else if (r.Stalled.Count == 0 && r.Unpowered.Count == 0 && r.Waiting.Count == 0)
-                Paragraph(_content, Text.Get("tf.nothing_next"), 16f, Ok);
-
-            // Medidas
+            // Medidas (as partes da biomassa só aparecem depois de começarem)
             Section(Text.Get("tf.units"));
-            TfRow(null, Text.Get("tf.col_unit"), Text.Get("tf.col_value"), Text.Get("tf.col_rate"), Text.Get("tf.col_next"), Text.Get("tf.col_eta"), Text.Get("tf.col_best"), true);
+            TfRow(null, Text.Get("tf.col_unit"), Text.Get("tf.col_value"), Text.Get("tf.col_rate"), Text.Get("tf.col_next"), Text.Get("tf.col_eta"), true);
             foreach (var row in r.Rows)
             {
-                string next = row.NextValue < 0 ? "—" : $"{row.NextValueText}  ·  {What(row)}";
+                bool part = row.Type == DataConfig.WorldUnitType.Plants || row.Type == DataConfig.WorldUnitType.Insects || row.Type == DataConfig.WorldUnitType.Animals;
+                if (part && row.Current <= 0 && row.PerSecond <= 0f) continue;
+                string next = row.NextValue < 0 ? "—" : $"{What(row)}  ·  {row.NextValueText}";
                 string eta = row.NextValue < 0 ? "—" : row.PerSecond <= 0 ? Text.Get("tf.stopped") : Terraformacao.Terraform.Duration(row.Eta);
-                string best = row.BestBuilder != null ? Text.Get("tf.best_value", Readable.GetGroupName(row.BestBuilder), row.BestBuilderRateText, row.Built)
-                    : row.Type == DataConfig.WorldUnitType.Terraformation ? Text.Get("tf.ti_sum") : "—";
                 Sprite icon = row.NextGroups.Count > 0 ? row.NextGroups[0].GetImage() : null;
-                TfRow(icon, row.Name, row.Value, row.Rate, next, eta, best, false);
+                TfRow(icon, row.Name, row.Value, row.Rate, next, eta, false);
             }
-            Paragraph(_content, Text.Get("tf.note"), 14f, Muted);
             Planner(r);
         }
 
@@ -422,31 +385,28 @@ namespace WardensLogistics.Logistica
             foreach (var row in r.Rows)
             {
                 if (row.NextValue < 0 || row.BestBuilder == null || row.BestBuilderRate <= 0f) continue;
+                int extra = Core.Pure.Balance.ExtraForDeadline(row.NextValue - row.Current, row.PerSecond, row.BestBuilderRate, target);
+                if (extra < 0) continue;
                 lines++;
-                string what = What(row);
-                if (row.Eta >= 0 && row.Eta <= target)
+                if (extra == 0)
                 {
-                    Paragraph(_content, Text.Get("plan.on_time", row.Name, what, Terraformacao.Terraform.Duration(row.Eta)), 16f, Ok);
+                    Paragraph(_content, Text.Get("plan.on_time", row.Name, Terraformacao.Terraform.Duration(row.Eta)), 16f, Ok);
                     continue;
                 }
-                double neededRate = (row.NextValue - row.Current) / target;
-                int extra = Mathf.Max(1, Mathf.CeilToInt((float)((neededRate - System.Math.Max(0f, row.PerSecond)) / row.BestBuilderRate)));
-                string now = row.Eta >= 0 ? Terraformacao.Terraform.Duration(row.Eta) : Text.Get("tf.stopped");
-                Paragraph(_content, Text.Get("plan.need", row.Name, extra, Readable.GetGroupName(row.BestBuilder), what, now), 16f, Color.white);
+                Paragraph(_content, Text.Get("plan.need", row.Name, extra, Readable.GetGroupName(row.BestBuilder)), 16f, Color.white);
                 if (row.BestBuilder is GroupConstructible gc)
                     energyNeeded += extra * Mathf.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
             }
             if (lines == 0) { Paragraph(_content, Text.Get("plan.nothing"), 15f, Muted); return; }
 
-            var energy = Managers.GetManager<WorldUnitsHandler>()?.GetUnit(DataConfig.WorldUnitType.Energy);
-            if (energy != null && energyNeeded > 0f)
+            if (energyNeeded > 0f)
             {
-                double balance = energy.GetIncreaseValuePersSec() + energy.GetDecreaseValuePersSec(); // geração menos consumo
-                bool enough = balance >= energyNeeded;
-                Paragraph(_content, Text.Get(enough ? "plan.energy_ok" : "plan.energy_short",
-                    energy.GetDisplayStringForValue(energyNeeded), energy.GetDisplayStringForValue(balance)), 16f, enough ? Ok : Warning);
+                int n = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, energyNeeded, r.EnergyBuilderRate);
+                if (n > 0 && r.EnergyBuilder != null)
+                    Paragraph(_content, Text.Get("tf.energy_more", n, Readable.GetGroupName(r.EnergyBuilder)), 16f, Warning);
+                else if (n == 0)
+                    Paragraph(_content, Text.Get("plan.energy_ok"), 16f, Muted);
             }
-            Paragraph(_content, Text.Get("plan.note"), 14f, Muted);
         }
 
         private static void SmallButton(Transform parent, string text, bool selected, UnityEngine.Events.UnityAction onClick, float minWidth = 0f)
@@ -563,9 +523,13 @@ namespace WardensLogistics.Logistica
                 Paragraph(_content, Text.Get("set.patch_failed", string.Join(", ", Plugin.PatchFailures)), 15f, Critical);
             foreach (var section in bySection)
             {
-                Section(section.Key);
-                foreach (var entry in section.Value) SettingRow(entry);
+                var shown = section.Value.FindAll(e => !Hidden(e));
+                if (shown.Count == 0) continue;
+                string id = SettingId(section.Key);
+                Section(Text.Find("cfgs." + id) ?? section.Key);
+                foreach (var entry in shown) SettingRow(entry);
             }
+            Paragraph(_content, Text.Get("set.advanced", Plugin.Guid), 13f, Muted);
         }
 
         private static void SettingRow(BepInEx.Configuration.ConfigEntryBase entry)
@@ -583,7 +547,7 @@ namespace WardensLogistics.Logistica
             v.childControlWidth = v.childControlHeight = true;
             v.childForceExpandHeight = false;
             texts.gameObject.AddComponent<LayoutElement>().preferredWidth = 760f;
-            Ui.Label(texts, entry.Definition.Key, 16f, Color.white);
+            Ui.Label(texts, Text.Find("cfg." + SettingId(entry)) ?? entry.Definition.Key, 16f, Color.white);
             string description = Describe(entry);
             if (!string.IsNullOrEmpty(description)) Paragraph(texts, description, 13f, Muted, 750f);
 
@@ -690,8 +654,26 @@ namespace WardensLogistics.Logistica
         }
 
         /// <summary>A descrição no idioma do jogo: as opções trazem uma linha em português e uma em inglês.</summary>
+        /// <summary>Opções técnicas ficam só no arquivo .cfg, para a aba Ajustes ficar curta.</summary>
+        private static bool Hidden(BepInEx.Configuration.ConfigEntryBase e) =>
+            e == Plugin.Language || e == Plugin.DebugLog || e == Plugin.RefreshSeconds || e == Plugin.QuickStoreExcluded ||
+            e == Plugin.TimelapseWidth || e == Plugin.TimelapseHeight ||
+            (e == Plugin.AllowUnsafeSaves && !Plugin.AllowUnsafeSaves.Value);
+
+        /// <summary>"3. Quick Store" → "QuickStore"; com a opção: "QuickStore.Key".</summary>
+        private static string SettingId(string section)
+        {
+            int dot = section.IndexOf(". ", System.StringComparison.Ordinal);
+            if (dot >= 0) section = section.Substring(dot + 2);
+            return section.Replace(" ", "").Replace("-", "");
+        }
+
+        private static string SettingId(BepInEx.Configuration.ConfigEntryBase e) => SettingId(e.Definition.Section) + "." + e.Definition.Key;
+
         private static string Describe(BepInEx.Configuration.ConfigEntryBase entry)
         {
+            string id = SettingId(entry);
+            if (Text.Find("cfg." + id) != null) return Text.Find("cfgd." + id) ?? "";
             string d = entry.Description != null ? entry.Description.Description : null;
             if (string.IsNullOrEmpty(d)) return "";
             var lines = d.Split('\n');
@@ -843,17 +825,14 @@ namespace WardensLogistics.Logistica
             return row.NextGroups.Count == 1 ? first : Text.Get("tf.and_more", first, row.NextGroups.Count - 1);
         }
 
-        private static string Builder(Terraformacao.Terraform.UnitRow row) =>
-            row.BestBuilder != null ? Readable.GetGroupName(row.BestBuilder) : Text.Get("tf.any_builder");
-
-        private static void TfRow(Sprite icon, string unit, string value, string rate, string next, string eta, string best, bool header)
+        private static void TfRow(Sprite icon, string unit, string value, string rate, string next, string eta, bool header)
         {
             var row = Ui.Row(_content, 10f);
             float size = header ? 14f : 16f;
             var c = header ? Muted : Color.white;
-            Cell(row, unit, 150f, size, header ? Muted : Accent, TextAlignmentOptions.Left);
-            Cell(row, value, 105f, size, c, TextAlignmentOptions.Left);
-            Cell(row, rate, 135f, size, c, TextAlignmentOptions.Left);
+            Cell(row, unit, 170f, size, header ? Muted : Accent, TextAlignmentOptions.Left);
+            Cell(row, value, 120f, size, c, TextAlignmentOptions.Left);
+            Cell(row, rate, 150f, size, c, TextAlignmentOptions.Left);
             var iconCell = Ui.NewChild("IconCell", row);
             iconCell.gameObject.AddComponent<LayoutElement>().preferredWidth = 34f;
             if (icon != null)
@@ -863,9 +842,8 @@ namespace WardensLogistics.Logistica
                 img.gameObject.AddComponent<Image>().sprite = icon;
                 img.GetComponent<Image>().preserveAspect = true;
             }
-            Cell(row, next, 270f, size, c, TextAlignmentOptions.Left);
-            Cell(row, eta, 90f, size, c, TextAlignmentOptions.Left);
-            Cell(row, best, 300f, header ? size : 14f, header ? Muted : new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Left);
+            Cell(row, next, 420f, size, c, TextAlignmentOptions.Left);
+            Cell(row, eta, 110f, size, c, TextAlignmentOptions.Left);
         }
 
         // ---------- aba Produção ----------

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.11.10
+- **Sugestão de terraformação pela produção por segundo:** o índice é a soma crua de oxigênio, calor, pressão e biomassa, então as velocidades se comparam direto. A sugestão leva todas ao ritmo da mais rápida, de uma vez ("Para tudo subir no ritmo de calor, construa: Oxigênio: 5 × Vegetubo T1 · Pressão: 5 × Broca T1"), e diz quantos geradores construir antes. Vale do início ao fim do jogo; o modo "índice vira régua" da 0.11.9 saiu.
+- **Interface mais limpa:** a aba Terraformação perdeu a coluna "Para subir mais rápido", a nota longa e os avisos repetidos; plantas, insetos e animais só aparecem depois de começarem. O Planejador inclui o índice e mostra só o essencial.
+- **Ajustes:** nomes e descrições curtas em português/inglês; opções técnicas (idioma, log, intervalo do índice, itens excluídos, resolução do timelapse) ficam só no arquivo .cfg.
+- Textos das abas Estoque, Produção, Drones e Desinstalar encurtados.
+
 ## 0.11.9
 - **Assistente de terraformação, sugestão por equilíbrio:** a sugestão deixou de empurrar só o próximo desbloqueio. Ela compara o tempo de cada medida até o próximo marco dela, aponta a mais atrasada e diz quantas construções a mais ela precisa para andar junto com a segunda mais atrasada ("Pressão é a mais atrasada (21 min até a Broca T2). Construa mais 4 × Broca T1 para ela andar junto com o oxigênio (~10 min)"). Se a diferença for de até 25%, mostra que as medidas estão andando juntas.
 - **Energia para aguentar tudo:** soma o consumo das construções sugeridas ao consumo atual e diz se a energia aguenta ou quantos do melhor gerador liberado construir antes.

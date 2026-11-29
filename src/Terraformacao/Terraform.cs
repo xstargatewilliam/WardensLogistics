@@ -49,26 +49,18 @@ namespace WardensLogistics.Terraformacao
         {
             public bool Available;
             public List<UnitRow> Rows = new List<UnitRow>();
-            public UnitRow Soonest;           // desbloqueio mais próximo no ritmo atual
-            public List<UnitRow> Stalled = new List<UnitRow>();  // paradas e sem nenhuma construção que as gere
             public List<UnitRow> Waiting = new List<UnitRow>();  // paradas, já com construção, e energia em ordem (o ritmo ainda vai aparecer)
-            public List<UnitRow> Unpowered = new List<UnitRow>(); // paradas com construção, mas sem energia
             public bool EnergyShort;          // consumo maior que a geração: máquinas paradas
 
-            // Equilíbrio (ver Core/Pure/Balance.cs)
-            public UnitRow Lagging;           // medida mais atrasada (null: nada a equilibrar)
-            public UnitRow CatchUpTo;         // medida que ela deve alcançar
-            public int Extra;                 // construções a mais na atrasada
-            public bool Balanced;             // já estão parecidas
-            public double TargetEta;
+            // Equilíbrio pela produção por segundo (ver Core/Pure/Balance.cs)
+            public UnitRow Leader;            // medida mais rápida (null: nenhuma anda)
+            public List<(UnitRow Row, int Extra)> CatchUp = new List<(UnitRow, int)>();
+            public bool Balanced = true;
 
-            // Depois de todos os marcos das medidas: o índice (Ti) vira a régua.
-            public UnitRow TiRow;             // não-nulo: modo Ti
-            public Group TiBuilder;           // construção que mais soma no índice
+            // Construção que mais soma no índice (usada no Planejador)
+            public Group TiBuilder;
             public float TiBuilderRate;
             public string TiBuilderRateText;
-            public int TiExtra;               // a mais para chegar no prazo (0: já chega)
-            public double TiTarget;
 
             // Energia para aguentar tudo
             public double EnergyNet;          // geração menos consumo, agora
@@ -80,8 +72,7 @@ namespace WardensLogistics.Terraformacao
             public string EnergyBuilderRateText;
         }
 
-        /// <param name="planSeconds">prazo do Planejador; usado como alvo quando o índice vira a régua</param>
-        public static Report Analyze(double planSeconds = 3600)
+        public static Report Analyze()
         {
             var r = new Report();
             var handler = Managers.GetManager<WorldUnitsHandler>();
@@ -179,27 +170,30 @@ namespace WardensLogistics.Terraformacao
                 foreach (var g in groups)
                 {
                     if (!(g is GroupConstructible gc)) continue;
-                    float gen = gc.GetGroupUnitGeneration(type);
+                    float gen = Gen(gc, type);
                     if (gen <= row.BestBuilderRate || !IsUnlocked(g)) continue;
                     row.BestBuilder = g;
                     row.BestBuilderRate = gen;
                 }
                 foreach (var kv in builtCount)
-                    if (kv.Key is GroupConstructible built && built.GetGroupUnitGeneration(type) > 0f) row.Built += kv.Value;
+                    if (kv.Key is GroupConstructible built && Gen(built, type) > 0f) row.Built += kv.Value;
                 if (row.BestBuilder != null)
                     row.BestBuilderRateText = "+" + unit.GetDisplayStringForValue(row.BestBuilderRate, false) + "/s";
 
                 r.Rows.Add(row);
-                if (row.Eta >= 0 && (r.Soonest == null || row.Eta < r.Soonest.Eta)) r.Soonest = row;
-                if (row.NextValue >= 0 && row.PerSecond <= 0f && type != DataConfig.WorldUnitType.Terraformation && row.BestBuilder != null)
-                {
-                    if (row.Built == 0) r.Stalled.Add(row);
-                    else if (r.EnergyShort) r.Unpowered.Add(row);
-                    else r.Waiting.Add(row);
-                }
+                // Construída, com energia, mas o ritmo ainda não apareceu (o jogo atualiza a cada poucos segundos).
+                if (row.PerSecond <= 0f && row.Built > 0 && !r.EnergyShort && row.BestBuilder != null && type != DataConfig.WorldUnitType.Terraformation)
+                    r.Waiting.Add(row);
             }
             FindTiBuilder(r, handler, groups);
-            ComputeBalance(r, energyUnit, planSeconds);
+            foreach (var row in r.Rows)
+                if (row.Type == DataConfig.WorldUnitType.Terraformation && r.TiBuilder != null)
+                {
+                    row.BestBuilder = r.TiBuilder;
+                    row.BestBuilderRate = r.TiBuilderRate;
+                    row.BestBuilderRateText = r.TiBuilderRateText;
+                }
+            ComputeBalance(r, energyUnit);
             return r;
         }
 
@@ -226,45 +220,44 @@ namespace WardensLogistics.Terraformacao
                 r.TiBuilderRateText = "+" + ti.GetDisplayStringForValue(r.TiBuilderRate, false) + "/s";
         }
 
-        private static void ComputeBalance(Report r, WorldUnit energyUnit, double planSeconds)
+        /// <summary>Quanto uma construção soma nesta medida por segundo. Biomassa = plantas + insetos + animais.</summary>
+        private static float Gen(GroupConstructible gc, DataConfig.WorldUnitType type)
         {
-            var candidates = new List<UnitRow>();
-            var measures = new List<Core.Pure.Balance.Measure>();
+            float direct = gc.GetGroupUnitGeneration(type);
+            if (type != DataConfig.WorldUnitType.Biomass) return direct;
+            float parts = System.Math.Max(0f, gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Plants))
+                        + System.Math.Max(0f, gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Insects))
+                        + System.Math.Max(0f, gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Animals));
+            return System.Math.Max(direct, parts);
+        }
+
+        /// <summary>As medidas que somam no índice; o equilíbrio é entre elas.</summary>
+        private static readonly DataConfig.WorldUnitType[] Balanced =
+        {
+            DataConfig.WorldUnitType.Oxygen, DataConfig.WorldUnitType.Heat,
+            DataConfig.WorldUnitType.Pressure, DataConfig.WorldUnitType.Biomass,
+        };
+
+        private static void ComputeBalance(Report r, WorldUnit energyUnit)
+        {
+            var rows = new List<UnitRow>();
+            var paces = new List<Core.Pure.Balance.Pace>();
             foreach (var row in r.Rows)
             {
-                if (row.Type == DataConfig.WorldUnitType.Terraformation || row.BestBuilder == null || row.NextValue < 0) continue;
-                candidates.Add(row);
-                measures.Add(new Core.Pure.Balance.Measure
-                {
-                    Remaining = row.NextValue - row.Current,
-                    Rate = row.PerSecond,
-                    PerBuilding = row.BestBuilderRate,
-                });
+                if (System.Array.IndexOf(Balanced, row.Type) < 0 || row.BestBuilder == null) continue;
+                if (r.Waiting.Contains(row)) continue; // máquina nova ligando: espera o ritmo aparecer
+                rows.Add(row);
+                paces.Add(new Core.Pure.Balance.Pace { Rate = row.PerSecond, PerBuilding = row.BestBuilderRate });
             }
-            var b = Core.Pure.Balance.Compute(measures);
-            if (b.Lagging >= 0)
+            var b = Core.Pure.Balance.ToFastest(paces);
+            r.Balanced = b.Balanced;
+            r.Leader = b.Leader >= 0 ? rows[b.Leader] : null;
+            for (int i = 0; i < rows.Count; i++)
             {
-                r.Lagging = candidates[b.Lagging];
-                r.CatchUpTo = candidates[b.CatchUpTo];
-                r.Extra = b.Extra;
-                r.Balanced = b.Balanced;
-                r.TargetEta = b.TargetEta;
-                if (!b.Balanced && r.Lagging.BestBuilder is GroupConstructible gc)
-                    r.EnergyExtraUse = b.Extra * System.Math.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
-            }
-            else if (r.TiBuilder != null && !r.Rows.Exists(x => x.Type != DataConfig.WorldUnitType.Terraformation && x.NextValue >= 0))
-            {
-                // Nenhuma medida tem marco pela frente: o índice (soma de todas) vira a régua.
-                foreach (var row in r.Rows)
-                    if (row.Type == DataConfig.WorldUnitType.Terraformation && row.NextValue >= 0) r.TiRow = row;
-                if (r.TiRow != null)
-                {
-                    r.TiTarget = planSeconds;
-                    r.TiExtra = System.Math.Max(0, Core.Pure.Balance.ExtraForDeadline(
-                        r.TiRow.NextValue - r.TiRow.Current, r.TiRow.PerSecond, r.TiBuilderRate, planSeconds));
-                    if (r.TiExtra > 0 && r.TiBuilder is GroupConstructible tc)
-                        r.EnergyExtraUse = r.TiExtra * System.Math.Max(0f, -tc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
-                }
+                if (b.Extra[i] <= 0) continue;
+                r.CatchUp.Add((rows[i], b.Extra[i]));
+                if (rows[i].BestBuilder is GroupConstructible gc)
+                    r.EnergyExtraUse += b.Extra[i] * System.Math.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
             }
             r.GeneratorsNeeded = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, r.EnergyExtraUse, r.EnergyBuilderRate);
             if (energyUnit != null)
@@ -282,8 +275,6 @@ namespace WardensLogistics.Terraformacao
             var u = UnlockedGroupsHandler.Instance;
             return u != null && u.IsGloballyUnlocked(g);
         }
-
-        public static double EtaOf(UnitRow row) => row.PerSecond > 0 ? (row.NextValue - row.Current) / row.PerSecond : double.PositiveInfinity;
 
         /// <summary>Tempo legível: "45 s", "12 min", "3 h 20 min", "2 d 5 h".</summary>
         public static string Duration(double seconds)
