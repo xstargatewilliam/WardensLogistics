@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 0.11.8
+- **Assistente de terraformação:** a coluna da direita ("Para subir mais rápido") mostra quantas construções daquele tipo você já tem ("Vegetubo T1 · +0,15 ppq/s cada · você tem 3"), e a nota explica que ela não é uma lista de tarefas: cada linha fala da sua medida, e a prioridade está na Sugestão.
+
 ## 0.11.7
 - **Assistente de terraformação:** a sugestão separa três situações que antes apareciam iguais: medida sem nenhuma construção ("construa uma de cada"), construção feita mas parada por falta de energia (aviso em vermelho com o gerador a construir) e construção recém-feita cujo ritmo ainda vai aparecer.
 

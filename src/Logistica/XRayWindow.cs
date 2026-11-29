@@ -360,7 +360,7 @@ namespace WardensLogistics.Logistica
             {
                 string next = row.NextValue < 0 ? "—" : $"{row.NextValueText}  ·  {What(row)}";
                 string eta = row.NextValue < 0 ? "—" : row.PerSecond <= 0 ? Text.Get("tf.stopped") : Terraformacao.Terraform.Duration(row.Eta);
-                string best = row.BestBuilder != null ? Text.Get("tf.best_value", Readable.GetGroupName(row.BestBuilder), row.BestBuilderRateText)
+                string best = row.BestBuilder != null ? Text.Get("tf.best_value", Readable.GetGroupName(row.BestBuilder), row.BestBuilderRateText, row.Built)
                     : row.Type == DataConfig.WorldUnitType.Terraformation ? Text.Get("tf.ti_sum") : "—";
                 Sprite icon = row.NextGroups.Count > 0 ? row.NextGroups[0].GetImage() : null;
                 TfRow(icon, row.Name, row.Value, row.Rate, next, eta, best, false);
