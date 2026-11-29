@@ -76,6 +76,24 @@ namespace WardensLogistics.Armazem
         {
             Marked.Clear();
             Marked.UnionWith(Core.Pure.Protocol.ParseIdList(list));
+            _remote = false;
+        }
+
+        /// <summary>A lista atual veio de um anfitrião (convidado), não do arquivo deste mundo.</summary>
+        private static bool _remote;
+
+        public static void ReceiveFromHost(string list)
+        {
+            Deserialize(list);
+            _remote = true;
+        }
+
+        /// <summary>Conexão trocada: descarta só a lista que veio de um anfitrião.</summary>
+        public static void ForgetRemote()
+        {
+            if (!_remote) return;
+            Marked.Clear();
+            _remote = false;
         }
 
         private static float _lastPrune;

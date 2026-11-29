@@ -240,6 +240,40 @@ internal static class Tests
         Eq(4, r.Extra[1], "1,0 / 0,3 = 3,33 → 4");
     }
 
+    private static void TestBalanceExtremes()
+    {
+        // Mundo avançado: meta enorme, máquina fraca -> teto, sem estourar int.
+        Eq(Balance.MaxSuggestion, Balance.ExtraForDeadline(1e15, 0, 1e-6, 60), "prazo: teto");
+        var r = Balance.ToFastest(new List<Balance.Pace> { P(1e12, 1), P(0, 1e-9) });
+        Eq(Balance.MaxSuggestion, r.Extra[1], "ritmo: teto");
+        Eq(Balance.MaxSuggestion, Balance.SafeCeil(double.NaN), "NaN vira teto");
+        Eq(Balance.MaxSuggestion, Balance.SafeCeil(double.PositiveInfinity), "infinito vira teto");
+        Eq(0, Balance.ExtraForDeadline(double.NaN, 1, 1, 60), "NaN no que falta: nada");
+        Eq(Balance.MaxSuggestion, Balance.GeneratorsNeeded(-1e18, 0, 1), "geradores: teto");
+        Eq(0, Balance.GeneratorsNeeded(double.NaN, 0, 1), "geradores: NaN não sugere");
+    }
+
+    private static void TestSaveIntegrity()
+    {
+        var s = new SaveIntegrity();
+        Eq(true, s.ShouldBlock(false, false), "sem conferir, sem a leitura do mod: bloqueia");
+        Eq(false, s.ShouldBlock(true, false), "com a leitura do mod: nunca bloqueia");
+        s.Observe(120);
+        Eq(false, s.ShouldBlock(false, false), "conferido e íntegro: salva");
+        s.Reset();
+        s.Observe(7999);
+        Eq(true, s.ShouldBlock(false, false), "no limite: bloqueia");
+        s.Observe(10); // jogador tirou itens depois
+        Eq(true, s.ShouldBlock(false, false), "suspeita continua na mesma sessão");
+        Eq(false, s.ShouldBlock(false, true), "liberação explícita para recuperar");
+        s.Reset();
+        s.Observe(null);
+        Eq(true, s.ShouldBlock(false, false), "não deu para conferir: bloqueia");
+        s.Observe(50);
+        s.Failed();
+        Eq(true, s.ShouldBlock(false, false), "erro na conferência: bloqueia");
+    }
+
     private static void TestExtraForDeadline()
     {
         // faltam 7200, sobe 1/s (2 h); prazo 1 h -> precisa 2/s -> +1/s -> cada uma dá 0,3 -> 4

@@ -24,6 +24,17 @@ namespace WardensLogistics.Core.Pure
             public bool Balanced;      // todas dentro da tolerância
         }
 
+        /// <summary>Teto das sugestões: acima disso a meta é inviável no ritmo atual (a tela mostra "999+").</summary>
+        public const int MaxSuggestion = 999;
+
+        /// <summary>Arredonda para cima, sem estourar: NaN, infinito ou valores enormes viram o teto.</summary>
+        public static int SafeCeil(double x)
+        {
+            if (double.IsNaN(x) || double.IsInfinity(x) || x >= MaxSuggestion) return MaxSuggestion;
+            if (x <= 0) return 0;
+            return (int)Math.Ceiling(x - 1e-9);
+        }
+
         /// <summary>Uma medida está "no ritmo" se a líder for no máximo 25% mais rápida.</summary>
         public const double Tolerance = 1.25;
 
@@ -40,7 +51,7 @@ namespace WardensLogistics.Core.Pure
                 if (p.PerBuilding <= 0) continue;
                 if (target <= 0) { if (p.Rate <= 0) { r.Extra[i] = 1; r.Balanced = false; } continue; } // nada anda: uma de cada para começar
                 if (p.Rate * Tolerance >= target) continue;
-                r.Extra[i] = Math.Max(1, (int)Math.Ceiling((target - Math.Max(0, p.Rate)) / p.PerBuilding - 1e-9));
+                r.Extra[i] = Math.Max(1, SafeCeil((target - Math.Max(0, p.Rate)) / p.PerBuilding));
                 r.Balanced = false;
             }
             return r;
@@ -53,19 +64,19 @@ namespace WardensLogistics.Core.Pure
         /// </summary>
         public static int ExtraForDeadline(double remaining, double rate, double perBuilding, double targetSeconds)
         {
-            if (remaining <= 0) return 0;
+            if (double.IsNaN(remaining) || remaining <= 0) return 0;
             if (perBuilding <= 0 || targetSeconds <= 0) return -1;
             if (rate > 0 && remaining / rate <= targetSeconds) return 0;
             double need = remaining / targetSeconds - System.Math.Max(0, rate);
-            return System.Math.Max(1, (int)System.Math.Ceiling(need / perBuilding - 1e-9));
+            return System.Math.Max(1, SafeCeil(need / perBuilding));
         }
 
         public static int GeneratorsNeeded(double net, double extraUse, double perGenerator)
         {
             double after = net - extraUse;
-            if (after >= 0) return 0;
+            if (double.IsNaN(after) || after >= 0) return 0;
             if (perGenerator <= 0) return -1; // nenhum gerador liberado
-            return (int)Math.Ceiling(-after / perGenerator - 1e-9);
+            return Math.Max(1, SafeCeil(-after / perGenerator));
         }
     }
 }

@@ -58,7 +58,11 @@ namespace WardensLogistics.Pilhas
                 var items = __instance.GetInsideWorldObjects();
                 int free = ____inventorySize - Stacks.SlotsUsedCached(__instance.GetId(), items);
                 int minPartial = Stacks.PartialRoom(__instance.GetId(), groups);
-                int capacity = items.Count + Core.Pure.StackMath.SafeDemandCapacity(free, groups != null ? groups.Count : 0, Stacks.StackSize, minPartial);
+                // Itens que só empilham com cópias idênticas (DNA, características, projetos): cada
+                // um pode precisar de um espaço só dele, então a conta fica no pior caso.
+                int capacity = entity != null && Stacks.AnyVariableIdentity(entity.GetDemandGroups())
+                    ? items.Count + System.Math.Max(0, free)
+                    : items.Count + Core.Pure.StackMath.SafeDemandCapacity(free, groups != null ? groups.Count : 0, Stacks.StackSize, minPartial);
                 if (capacity > __result) __result = capacity;
             }
         }

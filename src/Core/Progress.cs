@@ -85,9 +85,14 @@ namespace WardensLogistics.Core
                 if (!Plugin.ModuleOk(Plugin.ModuleSave))
                 {
                     // A leitura própria dos inventários não carregou: o jogo voltou a cortar
-                    // inventários grandes. Aviso forte, toda vez que um mundo abre.
-                    Game.Notify(Text.Get("save.loader_broken"), null, 20f);
-                    Plugin.Log.LogError("[Save] Inventory loader patch is not active. Inventories above 8000 items may be truncated by the game. Do not save.");
+                    // inventários grandes. Aviso forte, toda vez que um mundo abre. Se nem a
+                    // proteção do salvamento entrou, o aviso é outro: não há como impedir o jogo de salvar.
+                    SaveGuard.Check(); // caso a conferência logo após o carregamento não tenha rodado
+                    bool guarded = SaveGuard.Installed();
+                    Game.Notify(Text.Get(guarded ? "save.loader_broken" : "save.unprotected"), null, 20f);
+                    Plugin.Log.LogError(guarded
+                        ? "[Save] Inventory loader patch is not active. Inventories above 8000 items may be truncated by the game. Saving is blocked while that is possible."
+                        : "[Save] Inventory loader AND save protection patches are not active. The mod cannot stop the game from saving a cut inventory. Do not save; update or remove the mod.");
                 }
             }
             try { Evaluate(); }

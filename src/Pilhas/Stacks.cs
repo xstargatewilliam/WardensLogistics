@@ -243,6 +243,20 @@ namespace WardensLogistics.Pilhas
             }
         }
 
+        /// <summary>Tipos cuja pilha depende de cada cópia (ver Key): DNA, características e projetos.</summary>
+        public static bool VariableIdentity(Group g)
+        {
+            string id = g?.GetId();
+            return id != null && (id == "GeneticTrait" || id == "DNASequence" || id.StartsWith("Blueprint"));
+        }
+
+        public static bool AnyVariableIdentity(IEnumerable<Group> groups)
+        {
+            if (groups == null) return false;
+            foreach (var g in groups) if (VariableIdentity(g)) return true;
+            return false;
+        }
+
         private static string Trait(WorldObject wo)
         {
             var c = wo.GetColor();

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SpaceCraft;
 using TMPro;
 using UnityEngine;
@@ -9,9 +10,12 @@ namespace WardensLogistics.Terraformacao
     /// Acima da barra de vida: ícone e nome do próximo item a ser desbloqueado pela
     /// terraformação, com o tempo no ritmo atual ("Vegetubo T2 · 4 min").
     /// - O item é o desbloqueio (por oxigênio, calor, pressão, biomassa, índice...) que chega
-    ///   primeiro no ritmo atual. Recalculado uma vez por segundo.
+    ///   primeiro no ritmo atual. Recalculado uma vez por segundo, numa só passada pelos itens.
+    /// - O tempo corre no relógio do jogo: com o jogo pausado, a contagem para junto.
+    /// - Nome e ícone só mudam quando o item muda; o texto, quando o tempo mostrado muda.
     /// - Fica no mesmo canvas das barras do jogo, logo acima da mais alta da coluna da vida,
-    ///   então acompanha qualquer resolução. Some com janelas abertas ou sem nada pela frente.
+    ///   então acompanha qualquer resolução. Some com qualquer janela aberta (inclusive a
+    ///   Central Warden) ou sem nada pela frente. Um erro desliga só este painel.
     /// </summary>
     internal sealed class NextUnlockHud : MonoBehaviour
     {
@@ -23,6 +27,9 @@ namespace WardensLogistics.Terraformacao
         private Group _item;
         private double _eta;
         private float _etaAt;
+        private Group _shownItem;
+        private string _shownText;
+        private bool _failed;
 
         public static void Create()
         {
@@ -34,6 +41,18 @@ namespace WardensLogistics.Terraformacao
 
         private void LateUpdate()
         {
+            if (_failed) return;
+            try { Tick(); }
+            catch (System.Exception e)
+            {
+                _failed = true; // não insiste a cada quadro; o resto do mod segue
+                Show(false);
+                Plugin.Log.LogWarning("[NextUnlockHud] turned off: " + e.Message);
+            }
+        }
+
+        private void Tick()
+        {
             var health = PlayerGaugeHealth.Instance;
             if (!Plugin.NextUnlockHud.Value || health == null || !health.gameObject.activeInHierarchy)
             {
@@ -41,15 +60,15 @@ namespace WardensLogistics.Terraformacao
                 return;
             }
 
-            if (Time.unscaledTime >= _nextScan)
+            if (Time.time >= _nextScan || Time.time < _etaAt)
             {
-                _nextScan = Time.unscaledTime + 1f;
+                _nextScan = Time.time + 1f;
                 _item = Find(out _eta);
-                _etaAt = Time.unscaledTime;
+                _etaAt = Time.time;
             }
 
             var windows = Managers.GetManager<WindowsHandler>();
-            bool windowOpen = windows != null && windows.GetOpenedUi() != DataConfig.UiType.Null;
+            bool windowOpen = windows != null && windows.GetHasUiOpen(); // inclui a Central Warden
             if (_item == null || windowOpen)
             {
                 Show(false);
@@ -60,9 +79,14 @@ namespace WardensLogistics.Terraformacao
             if (canvas == null) { Show(false); return; }
             if (_root == null || _canvas != canvas.rootCanvas.transform) Build(health, canvas.rootCanvas.transform);
 
-            double left = _eta - (Time.unscaledTime - _etaAt);
-            _icon.sprite = _item.GetImage();
-            _label.text = $"{Readable.GetGroupName(_item)}  <color=#FFFFFFB8>{Short(left)}</color>";
+            if (_shownItem != _item)
+            {
+                _shownItem = _item;
+                _icon.sprite = _item.GetImage();
+                _shownText = null;
+            }
+            string text = $"{Readable.GetGroupName(_item)}  <color=#FFFFFFB8>{Short(_eta - (Time.time - _etaAt))}</color>";
+            if (text != _shownText) { _label.text = text; _shownText = text; }
             Place(health);
             Show(true);
         }
@@ -73,26 +97,30 @@ namespace WardensLogistics.Terraformacao
             eta = double.PositiveInfinity;
             var handler = Managers.GetManager<WorldUnitsHandler>();
             if (handler == null || !handler.AreUnitsInited()) return null;
-            Group best = null;
-            var groups = GroupsHandler.GetAllGroups();
+
+            // Ritmo e valor de cada medida, uma vez; depois uma só passada pelos itens.
+            var rate = new Dictionary<DataConfig.WorldUnitType, double>();
+            var current = new Dictionary<DataConfig.WorldUnitType, double>();
             foreach (var type in Terraform.Units)
             {
                 var unit = handler.GetUnit(type);
-                if (unit == null) continue;
-                double rate = unit.GetCurrentValuePersSec();
-                if (rate <= 0) continue;
-                double current = unit.GetValue();
-                foreach (var g in groups)
-                {
-                    var info = g?.GetUnlockingInfos();
-                    if (info == null || info.GetWorldUnit() != type) continue;
-                    double v = info.GetUnlockingValue();
-                    if (v <= current) continue;
-                    double t = (v - current) / rate;
-                    if (t >= eta || Terraform.IsUnlocked(g) || !info.GetIsAvailableOnCurrentPlanet()) continue;
-                    eta = t;
-                    best = g;
-                }
+                if (unit == null || unit.GetCurrentValuePersSec() <= 0) continue;
+                rate[type] = unit.GetCurrentValuePersSec();
+                current[type] = unit.GetValue();
+            }
+            if (rate.Count == 0) return null;
+
+            Group best = null;
+            foreach (var g in GroupsHandler.GetAllGroups())
+            {
+                var info = g?.GetUnlockingInfos();
+                if (info == null || !rate.TryGetValue(info.GetWorldUnit(), out double r)) continue;
+                double left = info.GetUnlockingValue() - current[info.GetWorldUnit()];
+                if (left <= 0) continue;
+                double t = left / r;
+                if (t >= eta || Terraform.IsUnlocked(g) || !info.GetIsAvailableOnCurrentPlanet()) continue;
+                eta = t;
+                best = g;
             }
             return best;
         }

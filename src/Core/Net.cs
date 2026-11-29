@@ -118,14 +118,24 @@ namespace WardensLogistics.Core
                 try { _registered.UnregisterNamedMessageHandler(Channel); } catch { }
             }
             _registered = null;
-            ResetSession();
+            ResetConnection();
         }
 
-        /// <summary>Esquece o estado da partida (troca de save ou desconexão).</summary>
+        /// <summary>Troca de save: esquece a partida inteira, inclusive a lista de buffers.</summary>
         public static void ResetSession()
         {
+            Armazem.Buffer.Deserialize(""); // a lista do mundo anterior não vale aqui (quem hospeda recarrega a sua do arquivo)
+            ResetConnection();
+        }
+
+        /// <summary>
+        /// Conexão começou ou caiu: esquece só o estado da rede. A lista de buffers de quem
+        /// hospeda (lida do arquivo do mundo) fica; a que veio de um anfitrião é descartada.
+        /// </summary>
+        private static void ResetConnection()
+        {
+            Armazem.Buffer.ForgetRemote();
             Armazem.PullFromContainers.Session++; // respostas atrasadas da partida anterior deixam de valer
-            Armazem.Buffer.Deserialize("");       // a lista da partida anterior não vale aqui (o anfitrião recarrega a sua do arquivo)
             _hostAnswered = _warnedNoHost = false;
             _firstHelloAt = -1f;
             _lastWelcome = null;
@@ -297,7 +307,7 @@ namespace WardensLogistics.Core
                             Game.Notify(Text.Get("net.guest_rejected", p.Length > 1 ? p[1] : "?"), null, 8f);
                         break;
                     case "S" when !server && sender == NetworkManager.ServerClientId: // lista de buffers do anfitrião
-                        Armazem.Buffer.Deserialize(p.Length > 1 ? p[1] : "");
+                        Armazem.Buffer.ReceiveFromHost(p.Length > 1 ? p[1] : "");
                         break;
                 }
             }

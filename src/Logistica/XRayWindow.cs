@@ -326,25 +326,26 @@ namespace WardensLogistics.Logistica
             if (r.EnergyShort)
             {
                 int n = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, 0, r.EnergyBuilderRate);
-                Paragraph(_content, gen != null && n > 0 ? Text.Get("tf.energy_short", n, gen) : Text.Get("tf.energy_short_any"), 17f, Critical);
+                Paragraph(_content, gen != null && n > 0 ? Text.Get("tf.energy_short", Count(n), gen) : Text.Get("tf.energy_short_any"), 17f, Critical);
             }
             else
             {
                 if (r.CatchUp.Count > 0)
                 {
                     Paragraph(_content, r.Leader != null ? Text.Get("tf.balance", r.Leader.Name.ToLowerInvariant(), r.Leader.Rate) : Text.Get("tf.start"), 17f, Color.white);
-                    foreach (var (row, extra) in r.CatchUp)
-                        Paragraph(_content, Text.Get("tf.balance_line", row.Name, extra, Readable.GetGroupName(row.BestBuilder)), 17f, Color.white);
+                    foreach (var sug in r.CatchUp)
+                        Paragraph(_content, Text.Get("tf.balance_line", sug.Names, Count(sug.Count), Readable.GetGroupName(sug.Builder)), 17f, Color.white);
                 }
                 else if (r.Leader != null)
                     Paragraph(_content, Text.Get("tf.balanced"), 17f, Ok);
 
                 if (r.Waiting.Count > 0) Paragraph(_content, Text.Get("tf.waiting"), 15f, Muted);
+                foreach (var row in r.Idle) Paragraph(_content, Text.Get("tf.idle", row.Name), 15f, Warning);
 
                 if (r.EnergyNetText != null && (r.CatchUp.Count > 0 || r.GeneratorsNeeded != 0))
                 {
                     if (r.GeneratorsNeeded > 0 && gen != null)
-                        Paragraph(_content, Text.Get("tf.energy_more", r.GeneratorsNeeded, gen), 16f, Warning);
+                        Paragraph(_content, Text.Get("tf.energy_more", Count(r.GeneratorsNeeded), gen), 16f, Warning);
                     else if (r.GeneratorsNeeded != 0)
                         Paragraph(_content, Text.Get("tf.energy_no_gen", r.EnergyAfterText), 16f, Warning);
                     else
@@ -380,7 +381,7 @@ namespace WardensLogistics.Logistica
             }
 
             double target = _planHours * 3600.0;
-            float energyNeeded = 0f;
+            var asks = new List<(Terraformacao.Terraform.UnitRow, int)>();
             int lines = 0;
             foreach (var row in r.Rows)
             {
@@ -388,26 +389,29 @@ namespace WardensLogistics.Logistica
                 int extra = Core.Pure.Balance.ExtraForDeadline(row.NextValue - row.Current, row.PerSecond, row.BestBuilderRate, target);
                 if (extra < 0) continue;
                 lines++;
-                if (extra == 0)
-                {
-                    Paragraph(_content, Text.Get("plan.on_time", row.Name, Terraformacao.Terraform.Duration(row.Eta)), 16f, Ok);
-                    continue;
-                }
-                Paragraph(_content, Text.Get("plan.need", row.Name, extra, Readable.GetGroupName(row.BestBuilder)), 16f, Color.white);
-                if (row.BestBuilder is GroupConstructible gc)
-                    energyNeeded += extra * Mathf.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
+                if (extra == 0) Paragraph(_content, Text.Get("plan.on_time", row.Name, Terraformacao.Terraform.Duration(row.Eta)), 16f, Ok);
+                else asks.Add((row, extra));
             }
             if (lines == 0) { Paragraph(_content, Text.Get("plan.nothing"), 15f, Muted); return; }
 
+            // Mesma construção pedida por várias medidas: vale o maior pedido (e a energia conta uma vez).
+            var merged = Terraformacao.Terraform.Merge(asks);
+            foreach (var sug in merged)
+                Paragraph(_content, Text.Get("plan.need", sug.Names, Count(sug.Count), Readable.GetGroupName(sug.Builder)), 16f, Color.white);
+
+            float energyNeeded = Terraformacao.Terraform.EnergyUse(merged);
             if (energyNeeded > 0f)
             {
                 int n = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, energyNeeded, r.EnergyBuilderRate);
                 if (n > 0 && r.EnergyBuilder != null)
-                    Paragraph(_content, Text.Get("tf.energy_more", n, Readable.GetGroupName(r.EnergyBuilder)), 16f, Warning);
+                    Paragraph(_content, Text.Get("tf.energy_more", Count(n), Readable.GetGroupName(r.EnergyBuilder)), 16f, Warning);
                 else if (n == 0)
                     Paragraph(_content, Text.Get("plan.energy_ok"), 16f, Muted);
             }
         }
+
+        /// <summary>Quantidade para a tela; no teto, a meta é inviável no ritmo atual.</summary>
+        private static string Count(int n) => n >= Core.Pure.Balance.MaxSuggestion ? Core.Pure.Balance.MaxSuggestion + "+" : n.ToString();
 
         private static void SmallButton(Transform parent, string text, bool selected, UnityEngine.Events.UnityAction onClick, float minWidth = 0f)
         {

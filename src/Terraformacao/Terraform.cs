@@ -54,7 +54,8 @@ namespace WardensLogistics.Terraformacao
 
             // Equilíbrio pela produção por segundo (ver Core/Pure/Balance.cs)
             public UnitRow Leader;            // medida mais rápida (null: nenhuma anda)
-            public List<(UnitRow Row, int Extra)> CatchUp = new List<(UnitRow, int)>();
+            public List<Suggestion> CatchUp = new List<Suggestion>();
+            public List<UnitRow> Idle = new List<UnitRow>();  // construídas, com energia, paradas há mais de 30 s
             public bool Balanced = true;
 
             // Construção que mais soma no índice (usada no Planejador)
@@ -104,7 +105,7 @@ namespace WardensLogistics.Terraformacao
             {
                 if (!(g is GroupConstructible gc)) continue;
                 float gen = gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy);
-                if (gen <= bestEnergy || !IsUnlocked(g)) continue;
+                if (gen <= bestEnergy || !Usable(g)) continue;
                 bestEnergy = gen;
                 r.EnergyBuilder = g;
             }
@@ -171,7 +172,7 @@ namespace WardensLogistics.Terraformacao
                 {
                     if (!(g is GroupConstructible gc)) continue;
                     float gen = Gen(gc, type);
-                    if (gen <= row.BestBuilderRate || !IsUnlocked(g)) continue;
+                    if (gen <= row.BestBuilderRate || !Usable(g)) continue;
                     row.BestBuilder = g;
                     row.BestBuilderRate = gen;
                 }
@@ -181,9 +182,16 @@ namespace WardensLogistics.Terraformacao
                     row.BestBuilderRateText = "+" + unit.GetDisplayStringForValue(row.BestBuilderRate, false) + "/s";
 
                 r.Rows.Add(row);
-                // Construída, com energia, mas o ritmo ainda não apareceu (o jogo atualiza a cada poucos segundos).
-                if (row.PerSecond <= 0f && row.Built > 0 && !r.EnergyShort && row.BestBuilder != null && type != DataConfig.WorldUnitType.Terraformation)
-                    r.Waiting.Add(row);
+                // Construída, com energia, mas sem ritmo: nos primeiros segundos é o jogo atualizando;
+                // depois disso, a máquina está parada por outro motivo (sementes, insumos, condições).
+                bool zero = row.PerSecond <= 0f && row.Built > 0 && !r.EnergyShort && row.BestBuilder != null && type != DataConfig.WorldUnitType.Terraformation;
+                if (!zero) ZeroSince.Remove(type);
+                else
+                {
+                    if (!ZeroSince.TryGetValue(type, out float since)) ZeroSince[type] = since = Time.time;
+                    if (Time.time - since < IdleAfterSeconds) r.Waiting.Add(row);
+                    else r.Idle.Add(row);
+                }
             }
             FindTiBuilder(r, handler, groups);
             foreach (var row in r.Rows)
@@ -197,6 +205,46 @@ namespace WardensLogistics.Terraformacao
             return r;
         }
 
+        private const float IdleAfterSeconds = 30f;
+        private static readonly Dictionary<DataConfig.WorldUnitType, float> ZeroSince = new Dictionary<DataConfig.WorldUnitType, float>();
+
+        /// <summary>Uma sugestão de construção, juntando as medidas que pedem a mesma construção.</summary>
+        public sealed class Suggestion
+        {
+            public Group Builder;
+            public int Count;
+            public List<UnitRow> Rows = new List<UnitRow>();
+            public string Names => string.Join(", ", Rows.ConvertAll(x => x.Name));
+        }
+
+        /// <summary>
+        /// Junta pedidos da mesma construção: uma máquina conta para todas as medidas que ela
+        /// sobe, então vale o maior pedido, não a soma (e a energia é contada uma vez).
+        /// </summary>
+        public static List<Suggestion> Merge(IEnumerable<(UnitRow Row, int Count)> asks)
+        {
+            var list = new List<Suggestion>();
+            foreach (var (row, count) in asks)
+            {
+                if (count <= 0 || row.BestBuilder == null) continue;
+                var s = list.Find(x => x.Builder == row.BestBuilder);
+                if (s == null) list.Add(s = new Suggestion { Builder = row.BestBuilder });
+                s.Rows.Add(row);
+                if (count > s.Count) s.Count = count;
+            }
+            return list;
+        }
+
+        /// <summary>Energia que as sugestões vão consumir.</summary>
+        public static float EnergyUse(List<Suggestion> list)
+        {
+            float sum = 0f;
+            foreach (var s in list)
+                if (s.Builder is GroupConstructible gc)
+                    sum += s.Count * System.Math.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
+            return sum;
+        }
+
         // O índice é a soma simples de oxigênio + calor + pressão + biomassa (WorldUnitTerraformation).
         private static readonly DataConfig.WorldUnitType[] TiParts =
         {
@@ -208,7 +256,7 @@ namespace WardensLogistics.Terraformacao
         {
             foreach (var g in groups)
             {
-                if (!(g is GroupConstructible gc) || !IsUnlocked(g)) continue;
+                if (!(g is GroupConstructible gc) || !Usable(g)) continue;
                 float sum = 0f;
                 foreach (var t in TiParts) sum += System.Math.Max(0f, gc.GetGroupUnitGeneration(t));
                 if (sum <= r.TiBuilderRate) continue;
@@ -245,20 +293,17 @@ namespace WardensLogistics.Terraformacao
             foreach (var row in r.Rows)
             {
                 if (System.Array.IndexOf(Balanced, row.Type) < 0 || row.BestBuilder == null) continue;
-                if (r.Waiting.Contains(row)) continue; // máquina nova ligando: espera o ritmo aparecer
+                if (r.Waiting.Contains(row) || r.Idle.Contains(row)) continue; // ligando, ou parada por outro motivo
                 rows.Add(row);
                 paces.Add(new Core.Pure.Balance.Pace { Rate = row.PerSecond, PerBuilding = row.BestBuilderRate });
             }
             var b = Core.Pure.Balance.ToFastest(paces);
             r.Balanced = b.Balanced;
             r.Leader = b.Leader >= 0 ? rows[b.Leader] : null;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (b.Extra[i] <= 0) continue;
-                r.CatchUp.Add((rows[i], b.Extra[i]));
-                if (rows[i].BestBuilder is GroupConstructible gc)
-                    r.EnergyExtraUse += b.Extra[i] * System.Math.Max(0f, -gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy));
-            }
+            var asks = new List<(UnitRow, int)>();
+            for (int i = 0; i < rows.Count; i++) asks.Add((rows[i], b.Extra[i]));
+            r.CatchUp = Merge(asks);
+            r.EnergyExtraUse = EnergyUse(r.CatchUp);
             r.GeneratorsNeeded = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, r.EnergyExtraUse, r.EnergyBuilderRate);
             if (energyUnit != null)
             {
@@ -266,6 +311,14 @@ namespace WardensLogistics.Terraformacao
                 r.EnergyExtraUseText = energyUnit.GetDisplayStringForValue(r.EnergyExtraUse, false);
                 r.EnergyAfterText = energyUnit.GetDisplayStringForValue(r.EnergyNet - r.EnergyExtraUse, false);
             }
+        }
+
+        /// <summary>Pode ser sugerida aqui: liberada e utilizável no planeta atual.</summary>
+        public static bool Usable(Group g)
+        {
+            if (!IsUnlocked(g)) return false;
+            var info = g.GetUnlockingInfos();
+            return info == null || info.GetIsAvailableOnCurrentPlanet();
         }
 
         public static bool IsUnlocked(Group g)

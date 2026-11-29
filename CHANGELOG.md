@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 0.11.12
+Correções da quinta auditoria (detalhes em `docs/AUDITORIA-0.11.11.md`).
+- **Proteção do save por sessão:** sem a leitura própria dos inventários, o mundo é conferido logo ao abrir; se algum inventário chegou no limite do jogo, o salvamento fica bloqueado até outro mundo abrir, mesmo que itens sejam retirados depois. Sem conferência ou com erro nela, também bloqueia. Se nem a proteção se instalar, o aviso diz para não salvar.
+- **Arquivos de mundos antigos:** migrados para o formato novo e arquivados; mundos novos com o mesmo nome não herdam mais buffers nem progressão.
+- **Multiplayer:** conectar ou desconectar não apaga mais a lista de buffers de quem hospeda.
+- **Drones:** pedidos de DNA, características genéticas e projetos usam um espaço por item na conta de capacidade.
+- **Terraformação:** pedidos da mesma construção são juntados (sem contar construções e energia duas vezes); construções indisponíveis no planeta não são sugeridas; máquinas paradas há mais de 30 s são apontadas; quantidades enormes aparecem como "999+".
+- **Próximo desbloqueio:** some com a Central Warden aberta, para com o jogo pausado, atualiza só o que muda e se desliga sozinho em caso de erro.
+- Roteiro revisto: sem funções novas grandes até a 1.0.
+
 ## 0.11.11
 - **Próximo desbloqueio na tela:** acima da barra de vida, o ícone, o nome e o tempo (segundos ou minutos) do próximo item que a terraformação vai desbloquear no ritmo atual. Some com janelas abertas ou quando nada está subindo. Desliga em Ajustes > Geral > "Próximo desbloqueio na tela".
 
