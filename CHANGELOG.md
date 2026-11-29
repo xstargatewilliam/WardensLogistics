@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.11.5
+- **Multiplayer (relato no Nexus):** o convidado passa a ver as pilhas dos baús e máquinas já na primeira abertura. O jogo só envia ao convidado o inventário de um baú quando ele é aberto, por um caminho que o mod não acompanhava; agora o inventário é registrado antes de a janela ser desenhada.
+- Junto com a 0.11.4 (mochila dos convidados empilhando também no anfitrião), resolve o relato "só o anfitrião tem pilhas; a mochila do convidado parece empilhar mas para de pegar itens".
+
 ## 0.11.4 (confiabilidade)
 Correções da quarta auditoria (item a item em `docs/AUDITORIA-0.11.0.md`). Última rodada só de código antes dos testes no jogo.
 - **Saves:** se a proteção de leitura de inventários grandes não carregar e algum inventário estiver no limite do jogo, o salvamento é bloqueado (inclusive o automático) para o arquivo em disco continuar inteiro. Arquivos do mod passam a usar nome do save + semente do mundo (um mundo novo no mesmo espaço não herda nada). Referências inválidas no save são registradas no log.

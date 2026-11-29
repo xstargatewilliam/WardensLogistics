@@ -95,6 +95,25 @@ namespace WardensLogistics.Pilhas
         }
 
         /// <summary>
+        /// No convidado, o jogo só traz o inventário de um baú ou máquina quando ele é aberto,
+        /// e não passa pelo ponto onde o anfitrião registra os inventários. Sem isto, o
+        /// convidado via baús sem pilhas (e só depois de alguns segundos, na segunda abertura).
+        /// Registramos o inventário antes de a janela ser desenhada.
+        /// </summary>
+        [HarmonyPatch(typeof(ActionOpenable), "OpenInventories")]
+        private static class RegisterOnOpenPatch
+        {
+            private static void Prefix(ActionOpenable __instance, Inventory objectInventory)
+            {
+                if (__instance == null || objectInventory == null) return;
+                var woa = __instance.GetComponentInParent<WorldObjectAssociated>();
+                var root = woa != null ? woa.gameObject : __instance.gameObject;
+                if (Core.ContainerIndex.IsStorageRoot(root)) Stacks.Register(objectInventory);
+                else Stacks.TryRegisterMachine(root, objectInventory);
+            }
+        }
+
+        /// <summary>
         /// Mochila de cada jogador. O anfitrião decide se um item cabe na mochila de um
         /// convidado; para isso, as mochilas de todos os jogadores (não só a de quem está
         /// jogando nesta máquina) são registradas como empilháveis quando o jogo as liga.

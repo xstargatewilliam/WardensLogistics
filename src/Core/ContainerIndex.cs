@@ -180,6 +180,9 @@ namespace WardensLogistics.Core
             return OpensAsContainer(root) && MachineOn(root) == null;
         }
 
+        /// <summary>Mesma regra de IsStorage, a partir do objeto raiz (quem tem o WorldObjectAssociated).</summary>
+        public static bool IsStorageRoot(GameObject root) => root != null && OpensAsContainer(root) && MachineOn(root) == null;
+
         private static bool OpensAsContainer(GameObject root)
         {
             foreach (var openable in root.GetComponentsInChildren<ActionOpenable>(true))
