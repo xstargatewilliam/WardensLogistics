@@ -203,6 +203,61 @@ internal static class Tests
         Eq(true, StackMath.CartFits(new[] { 0, 0 }, 250, 0), "carrinho vazio");
     }
 
+    // ---------- equilíbrio da terraformação ----------
+
+    private static Balance.Measure M(double remaining, double rate, double per) =>
+        new Balance.Measure { Remaining = remaining, Rate = rate, PerBuilding = per };
+
+    private static void TestBalanceScreenshot()
+    {
+        // Números do print: calor 2 min, oxigênio 10 min, pressão 21 min.
+        var list = new List<Balance.Measure>
+        {
+            M(482, 0.83, 0.15),   // oxigênio: 1000 − 518 ppq a 0,83/s ≈ 9,7 min
+            M(85, 0.60, 0.30),    // calor: 500 − 415 pK a 0,60/s ≈ 2,4 min
+            M(768, 0.60, 0.20),   // pressão: 1200 − 432 nPa a 0,60/s ≈ 21 min
+        };
+        var r = Balance.Compute(list);
+        Eq(2, r.Lagging, "pressão é a mais atrasada");
+        Eq(0, r.CatchUpTo, "alcança o oxigênio");
+        // Precisa de 768/581 ≈ 1,32 nPa/s; tem 0,60; cada broca soma 0,20 → 4 brocas.
+        Eq(4, r.Extra, "4 brocas a mais");
+        double after = 768 / (0.60 + 4 * 0.20);
+        Eq(true, after <= r.TargetEta, "com as brocas, chega junto ou antes");
+        double oneLess = 768 / (0.60 + 3 * 0.20);
+        Eq(true, oneLess > r.TargetEta, "uma a menos não chega");
+    }
+
+    private static void TestBalanceAlreadyBalanced()
+    {
+        var r = Balance.Compute(new List<Balance.Measure> { M(100, 1, 0.1), M(110, 1, 0.1), M(120, 1, 0.1) });
+        Eq(true, r.Balanced, "dentro de 25%");
+        Eq(0, r.Extra, "nada a construir");
+    }
+
+    private static void TestBalanceIgnoresStalledAndFinished()
+    {
+        var r = Balance.Compute(new List<Balance.Measure> { M(100, 0, 0.1), M(0, 1, 0.1), M(100, 1, 0.1) });
+        Eq(-1, r.Lagging, "sem duas medidas andando, não há o que equilibrar");
+    }
+
+    private static void TestExtraForDeadline()
+    {
+        // faltam 7200, sobe 1/s (2 h); prazo 1 h -> precisa 2/s -> +1/s -> cada uma dá 0,3 -> 4
+        Eq(4, Balance.ExtraForDeadline(7200, 1, 0.3, 3600), "prazo: 4 a mais");
+        Eq(0, Balance.ExtraForDeadline(3000, 1, 0.3, 3600), "prazo: já chega");
+        Eq(2, Balance.ExtraForDeadline(3600, 0, 0.5, 3600), "prazo: parado");
+        Eq(-1, Balance.ExtraForDeadline(100, 0, 0, 3600), "prazo: sem construção");
+        Eq(0, Balance.ExtraForDeadline(0, 0, 1, 3600), "prazo: nada falta");
+    }
+
+    private static void TestGeneratorsNeeded()
+    {
+        Eq(0, Balance.GeneratorsNeeded(5, 3, 1.2), "sobra energia");
+        Eq(3, Balance.GeneratorsNeeded(1, 4, 1.2), "faltam 3 kW: 3 geradores de 1,2");
+        Eq(-1, Balance.GeneratorsNeeded(0, 2, 0), "nenhum gerador liberado");
+    }
+
     // ---------- rede ----------
 
     private static void TestWelcomeRoundTrip()

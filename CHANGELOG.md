@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.11.9
+- **Assistente de terraformação, sugestão por equilíbrio:** a sugestão deixou de empurrar só o próximo desbloqueio. Ela compara o tempo de cada medida até o próximo marco dela, aponta a mais atrasada e diz quantas construções a mais ela precisa para andar junto com a segunda mais atrasada ("Pressão é a mais atrasada (21 min até a Broca T2). Construa mais 4 × Broca T1 para ela andar junto com o oxigênio (~10 min)"). Se a diferença for de até 25%, mostra que as medidas estão andando juntas.
+- **Energia para aguentar tudo:** soma o consumo das construções sugeridas ao consumo atual e diz se a energia aguenta ou quantos do melhor gerador liberado construir antes.
+- **Depois de cumprir todos os marcos das medidas:** o índice de terraformação vira a régua (ele é a soma de oxigênio, calor, pressão e biomassa). A sugestão mostra a próxima etapa, a construção que mais sobe o índice e quantas construir para chegar no prazo escolhido no Planejador.
+- O próximo desbloqueio continua aparecendo, só como informação. O Planejador passa a medir a sobra de energia como geração menos consumo.
+
 ## 0.11.8
 - **Assistente de terraformação:** a coluna da direita ("Para subir mais rápido") mostra quantas construções daquele tipo você já tem ("Vegetubo T1 · +0,15 ppq/s cada · você tem 3"), e a nota explica que ela não é uma lista de tarefas: cada linha fala da sua medida, e a prioridade está na Sugestão.
 

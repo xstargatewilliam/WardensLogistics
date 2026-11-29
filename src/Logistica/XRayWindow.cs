@@ -317,7 +317,7 @@ namespace WardensLogistics.Logistica
 
         private static void TerraformTab()
         {
-            var r = Terraformacao.Terraform.Analyze();
+            var r = Terraformacao.Terraform.Analyze(_planHours * 3600.0);
             if (!r.Available) { Paragraph(_content, Text.Get("tf.loading"), 16f, Muted); return; }
 
             // Sugestão
@@ -343,13 +343,48 @@ namespace WardensLogistics.Logistica
                 foreach (var s in r.Stalled) list.Add($"<b>{Builder(s)}</b> ({s.Name.ToLowerInvariant()})");
                 Paragraph(_content, Text.Get("tf.stalled_many", string.Join(", ", list)), 17f, Warning);
             }
-            if (r.Soonest != null)
+            // Equilíbrio: puxar a medida mais atrasada até alcançar a segunda mais atrasada.
+            if (r.Lagging != null && !r.EnergyShort)
             {
-                string what = What(r.Soonest);
-                Paragraph(_content, Text.Get("tf.soonest", what, Terraformacao.Terraform.Duration(r.Soonest.Eta), r.Soonest.Name), 17f, Color.white);
-                if (r.Soonest.BestBuilder != null)
-                    Paragraph(_content, Text.Get("tf.speed_up", Readable.GetGroupName(r.Soonest.BestBuilder), r.Soonest.BestBuilderRateText), 16f, Accent);
+                if (r.Balanced)
+                    Paragraph(_content, Text.Get("tf.balanced"), 17f, Ok);
+                else
+                    Paragraph(_content, Text.Get("tf.balance",
+                        r.Lagging.Name, Terraformacao.Terraform.Duration(Terraformacao.Terraform.EtaOf(r.Lagging)), What(r.Lagging),
+                        r.Extra, Readable.GetGroupName(r.Lagging.BestBuilder),
+                        r.CatchUpTo.Name.ToLowerInvariant(), Terraformacao.Terraform.Duration(r.TargetEta)), 17f, Color.white);
             }
+
+            // Todos os marcos das medidas cumpridos: o índice vira a régua (prazo = botões do Planejador).
+            if (r.TiRow != null && !r.EnergyShort)
+            {
+                string stage = What(r.TiRow);
+                string eta = r.TiRow.PerSecond > 0 ? Terraformacao.Terraform.Duration(r.TiRow.Eta) : Text.Get("tf.stopped");
+                string gen = Readable.GetGroupName(r.TiBuilder);
+                if (r.TiExtra > 0)
+                    Paragraph(_content, Text.Get("tf.ti_rule", stage, eta, gen, r.TiBuilderRateText, r.TiExtra,
+                        Terraformacao.Terraform.Duration(r.TiTarget)), 17f, Color.white);
+                else
+                    Paragraph(_content, Text.Get("tf.ti_rule_ok", stage, eta, gen, r.TiBuilderRateText,
+                        Terraformacao.Terraform.Duration(r.TiTarget)), 17f, Ok);
+            }
+
+            // Energia para aguentar tudo funcionando (inclusive o que foi sugerido acima).
+            if (!r.EnergyShort && r.EnergyNetText != null)
+            {
+                string gen = r.EnergyBuilder != null ? Readable.GetGroupName(r.EnergyBuilder) : "?";
+                if (r.GeneratorsNeeded > 0)
+                    Paragraph(_content, Text.Get(r.EnergyExtraUse > 0 ? "tf.energy_more" : "tf.energy_more_now",
+                        r.EnergyExtraUseText, r.EnergyNetText, r.GeneratorsNeeded, gen, r.EnergyBuilderRateText), 16f, Warning);
+                else if (r.GeneratorsNeeded < 0)
+                    Paragraph(_content, Text.Get("tf.energy_no_gen", r.EnergyExtraUseText, r.EnergyNetText), 16f, Warning);
+                else
+                    Paragraph(_content, Text.Get(r.EnergyExtraUse > 0 ? "tf.energy_ok" : "tf.energy_ok_now",
+                        r.EnergyNetText, r.EnergyAfterText, gen, r.EnergyBuilderRateText ?? ""), 16f, Accent);
+            }
+
+            if (r.Soonest != null)
+                Paragraph(_content, Text.Get("tf.soonest", What(r.Soonest), Terraformacao.Terraform.Duration(r.Soonest.Eta), r.Soonest.Name), 15f, Muted);
             else if (r.Stalled.Count == 0 && r.Unpowered.Count == 0 && r.Waiting.Count == 0)
                 Paragraph(_content, Text.Get("tf.nothing_next"), 16f, Ok);
 
@@ -406,7 +441,7 @@ namespace WardensLogistics.Logistica
             var energy = Managers.GetManager<WorldUnitsHandler>()?.GetUnit(DataConfig.WorldUnitType.Energy);
             if (energy != null && energyNeeded > 0f)
             {
-                double balance = energy.GetCurrentValuePersSec(); // saldo: geração menos consumo
+                double balance = energy.GetIncreaseValuePersSec() + energy.GetDecreaseValuePersSec(); // geração menos consumo
                 bool enough = balance >= energyNeeded;
                 Paragraph(_content, Text.Get(enough ? "plan.energy_ok" : "plan.energy_short",
                     energy.GetDisplayStringForValue(energyNeeded), energy.GetDisplayStringForValue(balance)), 16f, enough ? Ok : Warning);
