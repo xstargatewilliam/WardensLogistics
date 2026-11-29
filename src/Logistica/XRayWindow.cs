@@ -89,6 +89,10 @@ namespace WardensLogistics.Logistica
         public static void Tick()
         {
             if (!_open) return;
+            // Alguma parte do jogo pode travar o cursor de novo: com a janela aberta ele fica solto.
+            if (Cursor.lockState != CursorLockMode.None) CursorStateManager.SetLockCursorStatus(isLocked: false);
+            try { HandleMouse(); }
+            catch (System.Exception e) { Plugin.Debug("[Window] mouse: " + e.Message); }
             if (_capturing != null) { CaptureKey(); return; }
             if (Time.unscaledTime < _nextRefresh) return;
             if (_tab == TabSettings) { _nextRefresh = Time.unscaledTime + RefreshSeconds; return; } // nada muda sozinho aqui
@@ -114,8 +118,8 @@ namespace WardensLogistics.Logistica
         private static void EnsureCanvas()
         {
             if (_canvas != null) return;
-            _canvas = Ui.NewCanvas("WardensLogistics.XRayWindow", 60);
-            _canvas.AddComponent<GraphicRaycaster>();
+            _canvas = Ui.NewCanvas("WardensLogistics.XRayWindow", 30000); // acima de qualquer tela do jogo
+            _raycaster = _canvas.AddComponent<GraphicRaycaster>();
 
             // Escurece o jogo atrás da janela.
             var dim = Ui.NewChild("Dim", _canvas.transform);
@@ -146,9 +150,7 @@ namespace WardensLogistics.Logistica
                 var img = box.GetComponent<Image>();
                 img.raycastTarget = true;
                 var label = Ui.Label(box, Text.Get(TabKeys[i]).ToUpperInvariant(), 16f, Color.white, 1.5f);
-                var button = box.gameObject.AddComponent<Button>();
-                button.targetGraphic = img;
-                button.onClick.AddListener(() => SelectTab(index));
+                MakeButton(box.gameObject, img, () => SelectTab(index));
                 TabLabels.Add(label);
                 TabFrames.Add(img);
                 box.parent.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0f;
@@ -166,7 +168,7 @@ namespace WardensLogistics.Logistica
             _scroll = scrollGo.gameObject.AddComponent<ScrollRect>();
             _scroll.horizontal = false;
             _scroll.movementType = ScrollRect.MovementType.Clamped;
-            _scroll.scrollSensitivity = 40f;
+            _scroll.scrollSensitivity = 0f; // a roda é tratada em HandleMouse
 
             _content = Ui.NewChild("Content", scrollGo);
             _content.anchorMin = new Vector2(0f, 1f);
@@ -182,6 +184,60 @@ namespace WardensLogistics.Logistica
             _scroll.content = _content;
             _scroll.viewport = scrollGo;
             _canvas.SetActive(false);
+        }
+
+        // ---------- mouse ----------
+
+        private static GraphicRaycaster _raycaster;
+        private static readonly List<UnityEngine.EventSystems.RaycastResult> Hits = new List<UnityEngine.EventSystems.RaycastResult>();
+
+        /// <summary>
+        /// Botões da janela. O clique é lido pelo próprio mod (HandleMouse), não pelo sistema
+        /// de interface do jogo: fora das janelas dele, o jogo não entrega cliques a telas de
+        /// mods. O botão fica "não interativo" para o sistema do jogo, para o clique nunca
+        /// valer duas vezes se um dia ele passar a entregar.
+        /// </summary>
+        private static void MakeButton(GameObject go, Image target, UnityEngine.Events.UnityAction onClick)
+        {
+            var button = go.AddComponent<Button>();
+            button.targetGraphic = target;
+            button.transition = Selectable.Transition.None;
+            button.interactable = false;
+            button.onClick.AddListener(onClick);
+        }
+
+        private static void HandleMouse()
+        {
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null || _raycaster == null) return;
+
+            // Roda do mouse: rola a área de conteúdo.
+            float wheel = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(wheel) > 0.01f && _scroll != null && _content != null && _scroll.viewport != null)
+            {
+                float overflow = _content.rect.height - _scroll.viewport.rect.height;
+                if (overflow > 1f)
+                {
+                    float step = 90f * Mathf.Sign(wheel);
+                    _scroll.verticalNormalizedPosition = Mathf.Clamp01(_scroll.verticalNormalizedPosition + step / overflow);
+                }
+            }
+
+            if (!mouse.leftButton.wasPressedThisFrame) return;
+            var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+            {
+                position = mouse.position.ReadValue(),
+            };
+            Hits.Clear();
+            _raycaster.Raycast(pointer, Hits); // já vem do que está mais na frente para trás
+            foreach (var hit in Hits)
+            {
+                var handler = UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IPointerClickHandler>(hit.gameObject);
+                var button = handler != null ? handler.GetComponent<Button>() : null;
+                if (button == null) continue;
+                button.onClick.Invoke();
+                return;
+            }
         }
 
         private static void SelectTab(int index)
@@ -291,7 +347,7 @@ namespace WardensLogistics.Logistica
             {
                 string next = row.NextValue < 0 ? "—" : $"{row.NextValueText}  ·  {What(row)}";
                 string eta = row.NextValue < 0 ? "—" : row.PerSecond <= 0 ? Text.Get("tf.stopped") : Terraformacao.Terraform.Duration(row.Eta);
-                string best = row.BestBuilder != null ? $"{Readable.GetGroupName(row.BestBuilder)} ({row.BestBuilderRateText})"
+                string best = row.BestBuilder != null ? Text.Get("tf.best_value", Readable.GetGroupName(row.BestBuilder), row.BestBuilderRateText)
                     : row.Type == DataConfig.WorldUnitType.Terraformation ? Text.Get("tf.ti_sum") : "—";
                 Sprite icon = row.NextGroups.Count > 0 ? row.NextGroups[0].GetImage() : null;
                 TfRow(icon, row.Name, row.Value, row.Rate, next, eta, best, false);
@@ -354,9 +410,7 @@ namespace WardensLogistics.Logistica
             var label = Ui.Label(box, text, 15f, selected ? Color.black : Color.white);
             label.alignment = TextAlignmentOptions.Center;
             if (minWidth > 0f) label.gameObject.AddComponent<LayoutElement>().minWidth = minWidth;
-            var button = box.gameObject.AddComponent<Button>();
-            button.targetGraphic = img;
-            button.onClick.AddListener(onClick);
+            MakeButton(box.gameObject, img, onClick);
             box.parent.gameObject.AddComponent<LayoutElement>().flexibleWidth = 0f;
         }
 
@@ -761,9 +815,9 @@ namespace WardensLogistics.Logistica
                 img.gameObject.AddComponent<Image>().sprite = icon;
                 img.GetComponent<Image>().preserveAspect = true;
             }
-            Cell(row, next, 290f, size, c, TextAlignmentOptions.Left);
-            Cell(row, eta, 95f, size, c, TextAlignmentOptions.Left);
-            Cell(row, best, 270f, size, header ? Muted : new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Left);
+            Cell(row, next, 270f, size, c, TextAlignmentOptions.Left);
+            Cell(row, eta, 90f, size, c, TextAlignmentOptions.Left);
+            Cell(row, best, 300f, header ? size : 14f, header ? Muted : new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Left);
         }
 
         // ---------- aba Produção ----------
