@@ -42,6 +42,7 @@ namespace WardensLogistics.Terraformacao
             public Group BestBuilder;
             public float BestBuilderRate;
             public string BestBuilderRateText;
+            public int Built;                 // construções neste planeta que geram esta medida
         }
 
         public sealed class Report
@@ -49,7 +50,12 @@ namespace WardensLogistics.Terraformacao
             public bool Available;
             public List<UnitRow> Rows = new List<UnitRow>();
             public UnitRow Soonest;           // desbloqueio mais próximo no ritmo atual
-            public List<UnitRow> Stalled = new List<UnitRow>(); // medidas paradas com desbloqueio pendente e algo para construir
+            public List<UnitRow> Stalled = new List<UnitRow>();  // paradas e sem nenhuma construção que as gere
+            public List<UnitRow> Waiting = new List<UnitRow>();  // paradas, já com construção, e energia em ordem (o ritmo ainda vai aparecer)
+            public List<UnitRow> Unpowered = new List<UnitRow>(); // paradas com construção, mas sem energia
+            public bool EnergyShort;          // consumo maior que a geração: máquinas paradas
+            public Group EnergyBuilder;       // melhor gerador de energia já liberado
+            public string EnergyBuilderRateText;
         }
 
         public static Report Analyze()
@@ -60,6 +66,37 @@ namespace WardensLogistics.Terraformacao
             r.Available = true;
 
             var groups = GroupsHandler.GetAllGroups();
+
+            // O que já está construído neste planeta (para distinguir "falta construir" de "construído, mas parado").
+            var currentPlanet = Managers.GetManager<PlanetLoader>()?.GetCurrentPlanetData();
+            int planetHash = currentPlanet != null ? currentPlanet.GetPlanetHash() : 0;
+            var builtCount = new Dictionary<Group, int>();
+            var constructed = WorldObjectsHandler.Instance != null ? WorldObjectsHandler.Instance.GetConstructedWorldObjects() : null;
+            if (constructed != null)
+                foreach (var wo in constructed)
+                {
+                    var g = wo?.GetGroup();
+                    if (g == null || (planetHash != 0 && wo.GetPlanetHash() != 0 && wo.GetPlanetHash() != planetHash)) continue;
+                    builtCount.TryGetValue(g, out int n);
+                    builtCount[g] = n + 1;
+                }
+
+            // Energia: com consumo maior que a geração, as máquinas param.
+            var energyHandler = Managers.GetManager<RequireEnergyHandler>();
+            r.EnergyShort = energyHandler != null && !energyHandler.GetIsStarting() && !energyHandler.HasEnoughEnergy(planetHash);
+            var energyUnit = handler.GetUnit(DataConfig.WorldUnitType.Energy);
+            float bestEnergy = 0f;
+            foreach (var g in groups)
+            {
+                if (!(g is GroupConstructible gc)) continue;
+                float gen = gc.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy);
+                if (gen <= bestEnergy || !IsUnlocked(g)) continue;
+                bestEnergy = gen;
+                r.EnergyBuilder = g;
+            }
+            if (r.EnergyBuilder != null && energyUnit != null)
+                r.EnergyBuilderRateText = "+" + energyUnit.GetDisplayStringForValue(bestEnergy, false);
+
             foreach (var type in Units)
             {
                 var unit = handler.GetUnit(type);
@@ -122,12 +159,19 @@ namespace WardensLogistics.Terraformacao
                     row.BestBuilder = g;
                     row.BestBuilderRate = gen;
                 }
+                foreach (var kv in builtCount)
+                    if (kv.Key is GroupConstructible built && built.GetGroupUnitGeneration(type) > 0f) row.Built += kv.Value;
                 if (row.BestBuilder != null)
                     row.BestBuilderRateText = "+" + unit.GetDisplayStringForValue(row.BestBuilderRate, false) + "/s";
 
                 r.Rows.Add(row);
                 if (row.Eta >= 0 && (r.Soonest == null || row.Eta < r.Soonest.Eta)) r.Soonest = row;
-                if (row.NextValue >= 0 && row.PerSecond <= 0f && type != DataConfig.WorldUnitType.Terraformation && row.BestBuilder != null) r.Stalled.Add(row);
+                if (row.NextValue >= 0 && row.PerSecond <= 0f && type != DataConfig.WorldUnitType.Terraformation && row.BestBuilder != null)
+                {
+                    if (row.Built == 0) r.Stalled.Add(row);
+                    else if (r.EnergyShort) r.Unpowered.Add(row);
+                    else r.Waiting.Add(row);
+                }
             }
             return r;
         }

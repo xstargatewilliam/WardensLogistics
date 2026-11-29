@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 0.11.7
+- **Assistente de terraformação:** a sugestão separa três situações que antes apareciam iguais: medida sem nenhuma construção ("construa uma de cada"), construção feita mas parada por falta de energia (aviso em vermelho com o gerador a construir) e construção recém-feita cujo ritmo ainda vai aparecer.
+
 ## 0.11.6
 - **Central Warden (Ctrl+N):** abas, botões do planejador e de Ajustes não respondiam ao clique. O jogo não entrega cliques a telas de mods fora das janelas dele; agora a janela lê o mouse por conta própria (clique e roda) e fica acima de qualquer tela do jogo. O cursor também é mantido solto enquanto a janela está aberta.
 - **Assistente de terraformação:** a coluna "Melhor construção" virou "Para acelerar, construa", no formato "+1 Vegetubo T1: +0,15 ppq/s" (quanto cada unidade a mais soma). O índice de terraformação mostra "sobe junto com as outras", e a nota explica que ele é a soma das outras medidas.

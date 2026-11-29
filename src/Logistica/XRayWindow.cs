@@ -322,6 +322,19 @@ namespace WardensLogistics.Logistica
 
             // Sugestão
             Section(Text.Get("tf.suggestion"));
+            if (r.EnergyShort)
+            {
+                var names = new List<string>();
+                foreach (var s in r.Unpowered) names.Add(s.Name.ToLowerInvariant());
+                string builder = r.EnergyBuilder != null
+                    ? Text.Get("tf.energy_build", Readable.GetGroupName(r.EnergyBuilder), r.EnergyBuilderRateText)
+                    : Text.Get("tf.energy_any");
+                Paragraph(_content, names.Count > 0
+                    ? Text.Get("tf.energy_short_units", string.Join(", ", names), builder)
+                    : Text.Get("tf.energy_short", builder), 17f, Critical);
+            }
+            foreach (var w in r.Waiting)
+                Paragraph(_content, Text.Get("tf.waiting", w.Built, w.Name.ToLowerInvariant()), 15f, Muted);
             if (r.Stalled.Count == 1)
                 Paragraph(_content, Text.Get("tf.stalled", r.Stalled[0].Name, Builder(r.Stalled[0])), 17f, Warning);
             else if (r.Stalled.Count > 1)
@@ -337,7 +350,7 @@ namespace WardensLogistics.Logistica
                 if (r.Soonest.BestBuilder != null)
                     Paragraph(_content, Text.Get("tf.speed_up", Readable.GetGroupName(r.Soonest.BestBuilder), r.Soonest.BestBuilderRateText), 16f, Accent);
             }
-            else if (r.Stalled.Count == 0)
+            else if (r.Stalled.Count == 0 && r.Unpowered.Count == 0 && r.Waiting.Count == 0)
                 Paragraph(_content, Text.Get("tf.nothing_next"), 16f, Ok);
 
             // Medidas
