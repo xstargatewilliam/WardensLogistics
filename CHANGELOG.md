@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 0.11.11
+- **Próximo desbloqueio na tela:** acima da barra de vida, o ícone, o nome e o tempo (segundos ou minutos) do próximo item que a terraformação vai desbloquear no ritmo atual. Some com janelas abertas ou quando nada está subindo. Desliga em Ajustes > Geral > "Próximo desbloqueio na tela".
+
 ## 0.11.10
 - **Sugestão de terraformação pela produção por segundo:** o índice é a soma crua de oxigênio, calor, pressão e biomassa, então as velocidades se comparam direto. A sugestão leva todas ao ritmo da mais rápida, de uma vez ("Para tudo subir no ritmo de calor, construa: Oxigênio: 5 × Vegetubo T1 · Pressão: 5 × Broca T1"), e diz quantos geradores construir antes. Vale do início ao fim do jogo; o modo "índice vira régua" da 0.11.9 saiu.
 - **Interface mais limpa:** a aba Terraformação perdeu a coluna "Para subir mais rápido", a nota longa e os avisos repetidos; plantas, insetos e animais só aparecem depois de começarem. O Planejador inclui o índice e mostra só o essencial.

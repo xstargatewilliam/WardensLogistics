@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.11.10";
+        public const string Version = "0.11.11";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -34,6 +34,7 @@ namespace WardensLogistics
         // Geral
         internal static ConfigEntry<string> Language;
         internal static ConfigEntry<bool> DebugLog;
+        internal static ConfigEntry<bool> NextUnlockHud;
         internal static ConfigEntry<bool> ShowKeyHints;
 
         // Núcleo
@@ -101,6 +102,9 @@ namespace WardensLogistics
             ShowKeyHints = Config.Bind("1. General", "ShowKeyHints", true,
                 "Mostrar os atalhos do mod no canto inferior direito, acima da versão do jogo.\n" +
                 "Show the mod's shortcuts in the bottom-right corner, above the game version.");
+            NextUnlockHud = Config.Bind("1. General", "NextUnlockHud", true,
+                "Acima da barra de vida: ícone, nome e tempo do próximo item a ser desbloqueado pela terraformação.\n" +
+                "Above the health bar: icon, name and time of the next item unlocked by terraformation.");
             UninstallMode = Config.Bind("1. General", "UninstallMode", false,
                 "Modo desinstalação: nada novo entra em inventários que já passaram da capacidade original do jogo. Ligue, esvazie o excesso (lista em Ctrl+N > Ajustes) e só então remova o mod.\n" +
                 "Uninstall mode: nothing new enters inventories already above the game's original capacity. Turn it on, empty the excess (list in Ctrl+N > Settings), then remove the mod.");
@@ -233,6 +237,7 @@ namespace WardensLogistics
             Busca.FinderOverlay.Create();
             Logistica.XRayOverlay.Create();
             KeyHints.Create();
+            Terraformacao.NextUnlockHud.Create();
             Timelapse.Timelapse.Create();
             Core.Progress.Create();
             Core.Net.Create();
