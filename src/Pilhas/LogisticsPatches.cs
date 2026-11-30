@@ -41,6 +41,36 @@ namespace WardensLogistics.Pilhas
         public static Inventory CurrentDemand { get; private set; }
 
 
+        /// <summary>Estação de drones: nunca empilha (marcada quando o jogo liga o inventário a ela).</summary>
+        [HarmonyPatch(typeof(MachineDroneStation), nameof(MachineDroneStation.SetDroneStationInventory))]
+        private static class DroneStationNeverStacks
+        {
+            private static void Postfix(Inventory inventory) => Stacks.Forbid(inventory);
+        }
+
+        /// <summary>Inventário da estação recebendo um drone que volta (ou -1).</summary>
+        [ThreadStatic] private static int _docking;
+        public static int DockingInventory => _docking;
+
+        /// <summary>
+        /// Drone voltando para uma estação cheia sempre entra. No jogo original isso só
+        /// acontece quando uma estação é destruída com drones fora; com a 0.11.12 ou anterior,
+        /// também quando uma estação foi tratada como baú e guardou drones a mais. Sem isto,
+        /// esses drones ficam parados no ar em volta da estação para sempre (e pesam no jogo).
+        /// Não cria drones: só deixa os que já existem descansarem.
+        /// </summary>
+        [HarmonyPatch(typeof(MachineDroneStation), nameof(MachineDroneStation.ReturnDroneToStation))]
+        private static class DroneAlwaysDocks
+        {
+            private static void Prefix(MachineDroneStation __instance)
+            {
+                var inv = __instance != null ? __instance.GetDroneStationInventory() : null;
+                _docking = inv != null ? inv.GetId() : -1;
+            }
+
+            private static void Finalizer() => _docking = -1;
+        }
+
         /// <summary>Item que um drone carrega procurando onde entregar (ou null).</summary>
         public static string DroneItemKey => _droneItemKey;
 

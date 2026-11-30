@@ -192,8 +192,10 @@ namespace WardensLogistics.Core
 
         private static string MachineOn(GameObject root)
         {
+            // O componente da máquina pode estar abaixo do objeto (o comum) ou acima dele: na
+            // estação de drones, ele fica no objeto pai de quem tem o WorldObjectAssociated.
             foreach (var t in MachineTypes)
-                if (root.GetComponentInChildren(t, true) != null) return t.Name;
+                if (root.GetComponentInChildren(t, true) != null || root.GetComponentInParent(t, true) != null) return t.Name;
             return null;
         }
 

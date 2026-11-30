@@ -43,6 +43,21 @@ namespace WardensLogistics.Pilhas
 
         private static readonly HashSet<int> PlayerBackpacks = new HashSet<int>();
 
+        /// <summary>
+        /// Inventários que nunca empilham, marcados pelo próprio jogo (estações de drones).
+        /// Vale mais que qualquer outro registro: antes, uma estação podia ser confundida com
+        /// baú (o componente da estação fica no objeto pai) e passar a guardar drones a mais.
+        /// </summary>
+        private static readonly HashSet<int> Forbidden = new HashSet<int>();
+
+        public static void Forbid(Inventory inventory)
+        {
+            if (inventory == null) return;
+            Forbidden.Add(inventory.GetId());
+            StackableInventories.Remove(inventory.GetId());
+            MachineInventories.Remove(inventory.GetId());
+        }
+
         /// <summary>Mochila de qualquer jogador (registrada quando o jogo a liga ao jogador).</summary>
         public static void RegisterBackpack(Inventory inventory)
         {
@@ -113,6 +128,7 @@ namespace WardensLogistics.Pilhas
             OptimizerInventories.Clear();
             RocketInventories.Clear();
             PlayerBackpacks.Clear();
+            Forbidden.Clear();
             Generators.Clear();
             Snapshots.Clear();
             _backpackId = -1;
@@ -144,7 +160,7 @@ namespace WardensLogistics.Pilhas
         /// <summary>Marca um inventário como empilhável (baús são registrados ao surgir no mundo).</summary>
         public static void Register(Inventory inventory)
         {
-            if (inventory != null) StackableInventories.Add(inventory.GetId());
+            if (inventory != null && !Forbidden.Contains(inventory.GetId())) StackableInventories.Add(inventory.GetId());
         }
 
         public static void RegisterMachine(Inventory inventory)
@@ -161,7 +177,7 @@ namespace WardensLogistics.Pilhas
             if (root == null || inventory == null) return false;
             if (root.GetComponentInChildren<MachineGenerator>(true) != null) Generators[inventory.GetId()] = root;
             foreach (var t in NeverStack)
-                if (root.GetComponentInChildren(t, true) != null) return false;
+                if (root.GetComponentInChildren(t, true) != null || root.GetComponentInParent(t, true) != null) return false;
             if (root.GetComponentInChildren<MachineRocketBackAndForth>(true) != null)
             {
                 RocketInventories.Add(inventory.GetId());
@@ -183,7 +199,7 @@ namespace WardensLogistics.Pilhas
 
         public static bool CanStack(int inventoryId)
         {
-            if (!Enabled) return false;
+            if (!Enabled || Forbidden.Contains(inventoryId)) return false;
             if (StackableInventories.Contains(inventoryId)) return true;
             if (MachineInventories.Contains(inventoryId)) return StackMachines;
             if (OptimizerInventories.Contains(inventoryId)) return StackOptimizer;

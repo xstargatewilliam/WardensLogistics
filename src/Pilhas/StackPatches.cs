@@ -41,6 +41,7 @@ namespace WardensLogistics.Pilhas
             {
                 string incoming = _hasIncoming ? _incomingKey : LogisticsPatches.DroneItemKey;
                 _hasIncoming = false;
+                if (____inventoryId == LogisticsPatches.DockingInventory && ____inventoryId > 0) { __result = false; return false; } // drone voltando sempre entra
                 if (!Stacks.CanStack(____inventoryId)) return true; // regra original do jogo
 
                 int count = ____worldObjectsInInventory.Count;

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.11.13
+- **Estação de drones nunca empilha:** às vezes a estação era tratada como baú (a peça da máquina fica no objeto pai) e guardava drones a mais; depois de recarregar, os drones a mais ficavam voando parados em volta da estação, pesando no jogo. Agora o mod reconhece a estação pelo próprio jogo e a busca por máquinas também olha o objeto pai.
+- **Drone voltando para estação cheia sempre pousa:** estações que já tinham drones a mais voltam ao normal. Nenhum drone é criado ou apagado.
+
 ## 0.11.12
 Correções da quinta auditoria (detalhes em `docs/AUDITORIA-0.11.11.md`).
 - **Proteção do save por sessão:** sem a leitura própria dos inventários, o mundo é conferido logo ao abrir; se algum inventário chegou no limite do jogo, o salvamento fica bloqueado até outro mundo abrir, mesmo que itens sejam retirados depois. Sem conferência ou com erro nela, também bloqueia. Se nem a proteção se instalar, o aviso diz para não salvar.
