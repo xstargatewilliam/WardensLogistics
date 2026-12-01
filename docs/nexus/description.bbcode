@@ -15,7 +15,7 @@
 [*][b]Quick store [K][/b]: every backpack item goes to the nearby container that already holds it (or is named after it). With a container open, only matching items go into it.
 [*][b]Build from containers[/b]: craft and build using ingredients from nearby containers.
 [*][b]Where's my item? [J][/b]: hover an item or a recipe and the right containers get a marker with amount and distance, through walls. With no window open, J opens a search by name.
-[*][b]Stacks[/b]: identical items share one slot (up to 250 by default) in the backpack, containers, machines and trade rockets. Click moves the stack, [b]Alt+click[/b] half, [b]Ctrl+click[/b] one item.
+[*][b]Stacks[/b]: identical items share one slot (up to 250 by default) in the backpack, containers, machines and trade rockets. Click moves the stack, [b]Alt+click[/b] half, [b]Shift+click[/b] one item ([b]Ctrl+click[/b] keeps the game's rule: everything of that type).
 [*][b]Smart containers[/b]: auto-named after their contents, buffer mode [B], copy/paste logistics [Ctrl+C / Ctrl+V], contents shown when you aim at them.
 [/list]
 
@@ -31,10 +31,11 @@
 [*][b]Next unlock on screen[/b]: icon, name and countdown of the next item terraforming will unlock, right above your health bar.
 [*][b]Suggestion[/b]: shows which measure is falling behind and how many machines to build so oxygen, heat, pressure and biomass rise at the same pace, and how many generators you need to keep it all running.
 [*][b]Planner[/b]: pick a deadline for the next unlocks (30 min to 8 h), or a stage pace like "1% per minute", and see how many machines to build.
+[*][b]Upgrade machines[/b]: how many new machines give the same pace as your old ones ("13 × Drill T1 → 2 × Drill T3").
 [*][b]Timelapse [Ctrl+T][/b]: up to 4 viewpoints, a photo every 5 game minutes and at every terraforming stage.
 [/list]
 
-[size=4][b]Warden Hub [Ctrl+N][/b][/size]
+[size=4][b]Warden Hub [C][/b][/size]
 One window with five tabs: [b]Terraforming[/b], [b]Stock[/b] (everything your base holds), [b]Production[/b] (items per minute), [b]Drones[/b] and [b]Settings[/b] (every option, in game). On-screen [b]alerts[/b] warn about negative energy, full machines and stuck logistics.
 
 [center][img]https://raw.githubusercontent.com/xstargatewilliam/WardensLogistics/main/docs/nexus/markers.png[/img]
@@ -47,7 +48,7 @@ One window with five tabs: [b]Terraforming[/b], [b]Stock[/b] (everything your ba
 [i]The X-Ray when everything is fine. Enjoy it while it lasts.[/i][/center]
 
 [size=4][b]Progression[/b][/size]
-Warden technology is rediscovered as you play: K, J, terraforming and timelapse from the start; building from containers after your first container; stacks grow with terraforming (25 → 100 → 250); drone tools when the drone station unlocks. Want everything at once? Turn off [i]Gradual unlocks[/i] in Ctrl+N > Settings.
+Warden technology is rediscovered as you play: K, J, terraforming and timelapse from the start; building from containers after your first container; stacks grow with terraforming (25 → 100 → 250); drone tools when the drone station unlocks. Want everything at once? Turn off [i]Gradual unlocks[/i] in C > Settings.
 
 [size=4][b]Installation[/b][/size]
 [list=1]
@@ -62,7 +63,7 @@ Updating manually? Replace the old [i]WardensLogistics[/i] folder; don't keep tw
 [*][b]Multiplayer:[/b] every player should have the same version. The host's stack size applies to everyone. X-Ray, production and machine alerts work for the host.
 [*][b]Other stacking mods:[/b] use only one. Two stacking mods fight over the same inventories; Wardens Logistics warns you.
 [*][b]Your save comes first:[/b] if a game update breaks how the mod loads large stacks, it blocks saving instead of letting the game cut your inventories, and tells you.
-[*][b]Before uninstalling:[/b] the base game can't handle 2,000 items in a 30-slot container. Ctrl+N > Settings > Uninstall lists what to empty and stops new items from going in.
+[*][b]Before uninstalling:[/b] the base game can't handle 2,000 items in a 30-slot container. C > Settings > Uninstall lists what to empty and stops new items from going in.
 [*][b]Languages:[/b] English and Portuguese built in, following the game language. Translations: see [i]lang\templates[/i].
 [*][b]Beta:[/b] back up your save. Found a bug? Post it here or on [url=https://github.com/xstargatewilliam/WardensLogistics/issues]GitHub[/url].
 [/list]
@@ -77,7 +78,7 @@ Updating manually? Replace the old [i]WardensLogistics[/i] folder; don't keep tw
 [*][b]Guardar rápido [K][/b]: cada item da mochila vai para o baú próximo que já tem igual (ou que tem o nome dele). Com um baú aberto, só o que combina vai para ele.
 [*][b]Construir com os baús[/b]: construa e fabrique usando ingredientes dos baús próximos.
 [*][b]Onde está meu item? [J][/b]: passe o mouse sobre um item ou uma receita e os baús certos ganham um marcador com quantidade e distância, através das paredes. Sem janela aberta, J abre uma busca por nome.
-[*][b]Pilhas[/b]: itens iguais dividem um espaço (até 250 no padrão) na mochila, nos baús, nas máquinas e nos foguetes de troca. Clique move a pilha, [b]Alt+clique[/b] metade, [b]Ctrl+clique[/b] um item.
+[*][b]Pilhas[/b]: itens iguais dividem um espaço (até 250 no padrão) na mochila, nos baús, nas máquinas e nos foguetes de troca. Clique move a pilha, [b]Alt+clique[/b] metade, [b]Shift+clique[/b] um item ([b]Ctrl+clique[/b] mantém a regra do jogo: tudo daquele tipo).
 [*][b]Baús espertos[/b]: ganham o nome do que guardam, modo buffer [B], copiar/colar logística [Ctrl+C / Ctrl+V], conteúdo à vista só de mirar neles.
 [/list]
 
@@ -93,14 +94,15 @@ Updating manually? Replace the old [i]WardensLogistics[/i] folder; don't keep tw
 [*][b]Próximo desbloqueio na tela[/b]: ícone, nome e contagem do próximo item que a terraformação vai liberar, logo acima da barra de vida.
 [*][b]Sugestão[/b]: mostra qual medida está ficando para trás e quantas máquinas construir para oxigênio, calor, pressão e biomassa subirem no mesmo ritmo, e quantos geradores você precisa para manter tudo ligado.
 [*][b]Planejador[/b]: escolha um prazo para os próximos desbloqueios (30 min a 8 h) ou um ritmo de etapa, como "1% por minuto", e veja quantas máquinas construir.
+[*][b]Atualizar máquinas[/b]: quantas máquinas novas dão o mesmo ritmo das antigas ("13 × Broca T1 → 2 × Broca T3").
 [*][b]Timelapse [Ctrl+T][/b]: até 4 pontos de vista, uma foto a cada 5 minutos de jogo e a cada etapa de terraformação.
 [/list]
 
-[size=4][b]Central Warden [Ctrl+N][/b][/size]
+[size=4][b]Central Warden [C][/b][/size]
 Uma janela com cinco abas: [b]Terraformação[/b], [b]Estoque[/b] (tudo que a base guarda), [b]Produção[/b] (itens por minuto), [b]Drones[/b] e [b]Ajustes[/b] (todas as opções, dentro do jogo). [b]Alertas[/b] na tela avisam de energia negativa, máquinas cheias e logística travada.
 
 [size=4][b]Progressão[/b][/size]
-A tecnologia Warden é redescoberta aos poucos: K, J, terraformação e timelapse desde o início; construir com os baús depois do primeiro baú; pilhas crescem com a terraformação (25 → 100 → 250); ferramentas de drones quando a estação de drones é liberada. Quer tudo de uma vez? Desligue [i]Liberar aos poucos[/i] em Ctrl+N > Ajustes.
+A tecnologia Warden é redescoberta aos poucos: K, J, terraformação e timelapse desde o início; construir com os baús depois do primeiro baú; pilhas crescem com a terraformação (25 → 100 → 250); ferramentas de drones quando a estação de drones é liberada. Quer tudo de uma vez? Desligue [i]Liberar aos poucos[/i] em C > Ajustes.
 
 [size=4][b]Instalação[/b][/size]
 [list=1]
@@ -115,7 +117,7 @@ Atualizando à mão? Substitua a pasta [i]WardensLogistics[/i] antiga; não deix
 [*][b]Multiplayer:[/b] todos os jogadores devem ter a mesma versão. O tamanho de pilha de quem hospeda vale para todos. Raio-x, produção e alertas de máquinas funcionam para quem hospeda.
 [*][b]Outros mods de pilhas:[/b] use só um. Dois mods de pilhas brigam pelos mesmos inventários; o Wardens Logistics avisa.
 [*][b]Seu save vem primeiro:[/b] se uma atualização do jogo quebrar a leitura das pilhas grandes, o mod bloqueia o salvamento em vez de deixar o jogo cortar seus inventários, e avisa.
-[*][b]Antes de desinstalar:[/b] o jogo original não lida com 2.000 itens num baú de 30 espaços. Ctrl+N > Ajustes > Desinstalar lista o que esvaziar e impede a entrada de itens novos.
+[*][b]Antes de desinstalar:[/b] o jogo original não lida com 2.000 itens num baú de 30 espaços. C > Ajustes > Desinstalar lista o que esvaziar e impede a entrada de itens novos.
 [*][b]Idiomas:[/b] português e inglês embutidos, seguindo o idioma do jogo. Traduções: veja [i]lang\templates[/i].
 [*][b]Beta:[/b] faça backup do save. Achou um bug? Conte aqui ou no [url=https://github.com/xstargatewilliam/WardensLogistics/issues]GitHub[/url].
 [/list]

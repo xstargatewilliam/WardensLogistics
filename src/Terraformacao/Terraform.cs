@@ -64,6 +64,9 @@ namespace WardensLogistics.Terraformacao
             public double StageCompletion;      // 0..100, como o jogo mostra
             public double TiRate;               // Ti por segundo agora
 
+            // Trocar máquinas antigas por novas (mesmo ritmo com menos máquinas)
+            public List<Upgrade> Upgrades = new List<Upgrade>();
+
             // Construção que mais soma no índice (usada no Planejador)
             public Group TiBuilder;
             public float TiBuilderRate;
@@ -209,7 +212,52 @@ namespace WardensLogistics.Terraformacao
                 }
             ComputeBalance(r, energyUnit);
             ReadStage(r, handler);
+            FindUpgrades(r, builtCount, energyUnit);
             return r;
+        }
+
+        /// <summary>
+        /// Para cada máquina construída que já tem versão melhor liberada: quantas novas dão o
+        /// mesmo ritmo. Máquinas que sobem mais de uma medida ficam de fora (trocar por uma de
+        /// uma medida só perderia as outras).
+        /// </summary>
+        private static void FindUpgrades(Report r, Dictionary<Group, int> built, WorldUnit energyUnit)
+        {
+            float Use(Group g) => g is GroupConstructible c ? System.Math.Max(0f, -c.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy)) : 0f;
+            int Outputs(GroupConstructible c)
+            {
+                int n = 0;
+                foreach (var t in TiParts) if (c.GetGroupUnitGeneration(t) > 0f) n++;
+                return n;
+            }
+            void Add(string measure, Group old, int count, float oldRate, Group best, float bestRate, bool energy)
+            {
+                int n = Core.Pure.Balance.Replacement(count, oldRate, bestRate);
+                if (n <= 0) return;
+                var up = new Upgrade { Measure = measure, Old = old, New = best, OldCount = count, NewCount = n };
+                float delta = energy ? 0f : n * Use(best) - count * Use(old);
+                if (System.Math.Abs(delta) > 0.001f && energyUnit != null)
+                    up.EnergyDelta = (delta > 0 ? "+" : "−") + energyUnit.GetDisplayStringForValue(System.Math.Abs(delta), false);
+                r.Upgrades.Add(up);
+            }
+
+            foreach (var row in r.Rows)
+            {
+                if (System.Array.IndexOf(Balanced, row.Type) < 0 || row.BestBuilder == null) continue;
+                foreach (var kv in built)
+                {
+                    if (!(kv.Key is GroupConstructible c) || kv.Key == row.BestBuilder || Outputs(c) > 1) continue;
+                    float gen = Gen(c, row.Type);
+                    if (gen > 0f) Add(row.Name, kv.Key, kv.Value, gen, row.BestBuilder, row.BestBuilderRate, false);
+                }
+            }
+            if (r.EnergyBuilder != null)
+                foreach (var kv in built)
+                {
+                    if (!(kv.Key is GroupConstructible c) || kv.Key == r.EnergyBuilder) continue;
+                    float gen = c.GetGroupUnitGeneration(DataConfig.WorldUnitType.Energy);
+                    if (gen > 0f) Add(Readable.GetWorldUnitLabel(DataConfig.WorldUnitType.Energy), kv.Key, kv.Value, gen, r.EnergyBuilder, r.EnergyBuilderRate, true);
+                }
         }
 
         private static void ReadStage(Report r, WorldUnitsHandler handler)
@@ -252,6 +300,14 @@ namespace WardensLogistics.Terraformacao
             var extra = Core.Pure.Balance.FillTo(paces, target, other);
             for (int i = 0; i < rows.Count; i++) asks.Add((rows[i], extra[i]));
             return Merge(asks);
+        }
+
+        public sealed class Upgrade
+        {
+            public string Measure;       // "Pressão", "Energia"...
+            public Group Old, New;
+            public int OldCount, NewCount;
+            public string EnergyDelta;   // diferença de consumo (+/-), ou null se igual
         }
 
         private const float IdleAfterSeconds = 30f;

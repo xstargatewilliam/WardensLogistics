@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.11.15";
+        public const string Version = "0.11.16";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -84,6 +84,7 @@ namespace WardensLogistics
         // Raio-x da logística
         internal static ConfigEntry<bool> XRayEnabled;
         internal static ConfigEntry<Key> XRayKey;
+        internal static ConfigEntry<Key> HubKey;
 
         private void Awake()
         {
@@ -105,6 +106,9 @@ namespace WardensLogistics
             NextUnlockHud = Config.Bind("1. General", "NextUnlockHud", true,
                 "Acima da barra de vida: ícone, nome e tempo do próximo item a ser desbloqueado pela terraformação.\n" +
                 "Above the health bar: icon, name and time of the next item unlocked by terraformation.");
+            HubKey = Config.Bind("1. General", "HubKey", Key.C,
+                "Tecla que abre e fecha a Central Warden (Ctrl+N também funciona). Se o jogo já usar a tecla, o mod avisa e não abre por ela.\n" +
+                "Key that opens and closes the Warden Hub (Ctrl+N also works). If the game already uses the key, the mod warns and doesn't open with it.");
             UninstallMode = Config.Bind("1. General", "UninstallMode", false,
                 "Modo desinstalação: nada novo entra em inventários que já passaram da capacidade original do jogo. Ligue, esvazie o excesso (lista em Ctrl+N > Ajustes) e só então remova o mod.\n" +
                 "Uninstall mode: nothing new enters inventories already above the game's original capacity. Turn it on, empty the excess (list in Ctrl+N > Settings), then remove the mod.");

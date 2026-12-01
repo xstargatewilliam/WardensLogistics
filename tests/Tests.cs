@@ -295,6 +295,16 @@ internal static class Tests
         Eq(Balance.MaxSuggestion, Balance.FillTo(new List<Balance.Pace> { P(0, 1e-9) }, 1e9)[0], "teto");
     }
 
+    private static void TestReplacement()
+    {
+        // 13 Brocas T1 (0,2 cada = 2,6) por Brocas T3 de 1,5: 2,6 / 1,5 = 1,73 -> 2.
+        Eq(2, Balance.Replacement(13, 0.2, 1.5), "13 × T1 -> 2 × T3");
+        Eq(0, Balance.Replacement(1, 0.2, 1.5), "uma só: não troca por uma");
+        Eq(0, Balance.Replacement(5, 1.5, 1.5), "mesma força: não compensa");
+        Eq(0, Balance.Replacement(5, 1.5, 0.2), "nova pior: não");
+        Eq(1, Balance.Replacement(2, 1, 3), "2 de 1 -> 1 de 3");
+    }
+
     private static void TestExtraForDeadline()
     {
         // faltam 7200, sobe 1/s (2 h); prazo 1 h -> precisa 2/s -> +1/s -> cada uma dá 0,3 -> 4

@@ -140,7 +140,7 @@ namespace WardensLogistics.Logistica
             var header = Ui.Row(inner, 20f);
             var title = Ui.Label(header, Text.Get("w.title").ToUpperInvariant(), 28f, Color.white, 2f);
             title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-            Ui.Label(header, Text.Get("xray.w.close", Plugin.XRayKey.Value), 15f, Muted);
+            Ui.Label(header, Text.Get("xray.w.close", Plugin.HubKey.Value != UnityEngine.InputSystem.Key.None ? Plugin.HubKey.Value.ToString() : "Ctrl+" + Plugin.XRayKey.Value), 15f, Muted);
 
             // Abas
             var tabs = Ui.Row(inner, 10f);
@@ -353,6 +353,19 @@ namespace WardensLogistics.Logistica
                         Paragraph(_content, Text.Get("tf.energy_no_gen", r.EnergyAfterText), 16f, Warning);
                     else
                         Paragraph(_content, Text.Get("tf.energy_ok", r.EnergyAfterText), 16f, Muted);
+                }
+            }
+
+            // Trocar máquinas antigas: o mesmo ritmo com menos máquinas.
+            if (r.Upgrades.Count > 0)
+            {
+                Section(Text.Get("tf.upgrades"));
+                Paragraph(_content, Text.Get("tf.upgrades_intro"), 15f, Muted);
+                foreach (var u in r.Upgrades)
+                {
+                    string line = Text.Get("tf.upgrade_line", u.Measure, u.OldCount, Readable.GetGroupName(u.Old), u.NewCount, Readable.GetGroupName(u.New));
+                    if (u.EnergyDelta != null) line += Text.Get("tf.upgrade_energy", u.EnergyDelta);
+                    Paragraph(_content, line, 16f, Color.white);
                 }
             }
 

@@ -15,7 +15,8 @@ namespace WardensLogistics.Pilhas
     ///   Entregamos um item representante por pilha e depois escrevemos a quantidade no canto
     ///   de cada espaço. O resto do desenho (ícones, cadeado, logística) é o do próprio jogo.
     /// - Clicar numa pilha move a pilha inteira para o outro lado da janela.
-    ///   Ctrl+clique move um item só; Alt+clique move metade da pilha.
+    ///   Shift+clique move um item só; Alt+clique move metade da pilha. Ctrl+clique (a "tecla
+    ///   de acessibilidade" do jogo) continua com a regra do jogo: tudo daquele tipo.
     ///   Com a tecla de acessibilidade (Shift), continua movendo todos daquele tipo, como no jogo.
     /// </summary>
     internal static class StackDisplay
@@ -97,16 +98,16 @@ namespace WardensLogistics.Pilhas
                 var windows = Managers.GetManager<WindowsHandler>();
                 if (windows == null || windows.GetOpenedUi() != DataConfig.UiType.Container) return true;
                 var player = Game.Player;
-                if (player == null || player.GetPlayerInputDispatcher().IsPressingAccessibilityKey()) return true; // Shift: regra do jogo
+                if (player == null || player.GetPlayerInputDispatcher().IsPressingAccessibilityKey()) return true; // tecla de acessibilidade (Ctrl): regra do jogo, tudo do tipo
 
                 var window = windows.GetWindowViaUiId(DataConfig.UiType.Container) as UiWindowContainer;
                 var other = window != null ? window.GetOtherInventory(inventoryClicked) : null;
                 if (other == null) return true;
 
                 var keyboard = UnityEngine.InputSystem.Keyboard.current;
-                bool one = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+                bool one = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
                 bool half = keyboard != null && (keyboard.leftAltKey.isPressed || keyboard.rightAltKey.isPressed);
-                if (one) return true; // Ctrl: um item só, pelo clique normal do jogo
+                if (one) return true; // Shift: um item só, pelo clique normal do jogo
 
                 var stack = Stacks.StackOf(inventoryClicked, itemClicked);
                 if (stack.Count <= 1) return true; // item avulso: clique normal do jogo

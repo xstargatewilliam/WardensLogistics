@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.11.16
+- **Tecla C abre e fecha a Central Warden** (Ctrl+N continua). Se o jogo já usar a tecla, o mod avisa e não abre por ela; troca em Ajustes > Geral > "Tecla da Central".
+- **Atualizar máquinas:** nova seção na aba Terraformação mostra quantas máquinas novas dão o mesmo ritmo das antigas já construídas ("13 × Broca T1 → 2 × Broca T3"), com a diferença de energia. Geradores também entram; máquinas que sobem mais de uma medida ficam de fora.
+- **Cliques nos baús:** Ctrl é a tecla de acessibilidade do jogo (tudo daquele tipo), então o Ctrl+clique do mod nunca funcionava. Agora **Shift+clique** move um item, **Alt+clique** metade, clique a pilha, e Ctrl+clique segue a regra do jogo. A legenda mostra a tecla de acessibilidade configurada.
+
 ## 0.11.15
 - **Pegar e minerar com a mochila "cheia":** com todos os espaços ocupados, o jogo recusava um item que cabia numa pilha que já existe (e, ao terminar de minerar, descartava o minério). Agora o mod informa qual item está entrando ao pegar do chão, ao começar e ao terminar a mineração.
 - **Planejador:** o "%" aparecia como "/" na fonte do jogo em tamanho pequeno; agora em negrito, e o mod prefere uma fonte do jogo que tenha "%" e acentos.

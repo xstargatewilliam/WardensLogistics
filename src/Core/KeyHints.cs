@@ -100,7 +100,8 @@ namespace WardensLogistics.Core
                     if (store != null) parts.Add(Key(store, "legend.store"));
                     if (find != null) parts.Add(Key(find, "legend.find"));
                     if (xray != null && logistics) parts.Add(Key(xray, "legend.xray"));
-                    if (xray != null) parts.Add(Key("Ctrl+" + xray, "legend.xray_detail"));
+                    if (Plugin.HubKey.Value != UnityEngine.InputSystem.Key.None) parts.Add(Key(Plugin.HubKey.Value.ToString(), "legend.xray_detail"));
+                    else if (xray != null) parts.Add(Key("Ctrl+" + xray, "legend.xray_detail"));
                     if (Plugin.TimelapseEnabled.Value) parts.Add(Key("Ctrl+" + Plugin.TimelapseKey.Value, "legend.timelapse"));
                     break;
                 case DataConfig.UiType.Container:
@@ -109,8 +110,8 @@ namespace WardensLogistics.Core
                     {
                         parts.Add(Key(Text.Get("legend.click"), "legend.move_stack"));
                         parts.Add(Key("Alt+" + Text.Get("legend.click"), "legend.move_half"));
-                        parts.Add(Key("Ctrl+" + Text.Get("legend.click"), "legend.move_one"));
-                        parts.Add(Key("Shift+" + Text.Get("legend.click"), "legend.move_all"));
+                        parts.Add(Key("Shift+" + Text.Get("legend.click"), "legend.move_one"));
+                        parts.Add(Key(AccessibilityKey() + "+" + Text.Get("legend.click"), "legend.move_all"));
                     }
                     if (find != null) parts.Add(Key(find, "legend.where"));
                     if (logistics && Plugin.BufferEnabled.Value)
@@ -126,6 +127,21 @@ namespace WardensLogistics.Core
                     break;
             }
             return string.Join("   ", parts);
+        }
+
+        /// <summary>Nome da "tecla de acessibilidade" do jogo (Ctrl no padrão; o jogador pode trocar).</summary>
+        private static string AccessibilityKey()
+        {
+            try
+            {
+                var action = Game.Player?.GetPlayerInputDispatcher()?.accessibilityKey?.action;
+                if (action != null)
+                    foreach (var c in action.controls)
+                        if (c.device is UnityEngine.InputSystem.Keyboard && !string.IsNullOrEmpty(c.displayName))
+                            return c.displayName.Replace("Left ", "").Replace("Right ", "").Replace("Control", "Ctrl");
+                return "Ctrl";
+            }
+            catch { return "Ctrl"; }
         }
 
         private static string Key(string key, string labelKey) => $"<b>{key}</b> {Text.Get(labelKey)}";

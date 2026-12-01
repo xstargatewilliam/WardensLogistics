@@ -17,13 +17,13 @@ Os Wardens foram uma civilização avançada. Este mod traz essa tecnologia para
 | **Armazém** | Construir e craftar puxando ingredientes dos baús próximos. | automático |
 | **Busca** | Onde está meu item: com uma janela aberta, J sobre um item marca os baús que o têm. No menu de construção, J sobre a receita procura os ingredientes que faltam. | J |
 | **Busca** | Caixa de busca: sem janela aberta, J abre um campo para digitar o nome do item. | J |
-| **Pilhas** | Itens iguais empilham até 250 por espaço na mochila, nos baús, nas máquinas e nos foguetes de troca; drones respeitam as pilhas. Número da pilha no canto; clicar move a pilha inteira, Alt+clique metade, Ctrl+clique um item. | automático |
+| **Pilhas** | Itens iguais empilham até 250 por espaço na mochila, nos baús, nas máquinas e nos foguetes de troca; drones respeitam as pilhas. Número da pilha no canto; clicar move a pilha inteira, Alt+clique metade, Shift+clique um item; Ctrl+clique continua com a regra do jogo (tudo daquele tipo). | automático |
 | **Armazém** | Etiquetar automaticamente: baú sem nome com um só tipo de item recebe o nome do item ao fechar. | automático |
 | **Armazém** | Baú buffer: pede e oferece os mesmos itens (estoque intermediário para os drones). A marca não depende do nome do baú. | B no baú |
 | **Armazém** | Mirar num baú mostra conteúdo, pedido, oferta, prioridade e se é buffer, sem abrir. | automático |
 | **Armazém** | Copiar e colar a configuração de logística entre baús. | Ctrl+C / Ctrl+V no baú |
 | **Raio-x da logística** | Painel com o estado dos drones e das entregas, que aponta a causa dos gargalos (sem estação, sem energia, pedido sem fornecedor, fornecedor vazio, baú de oferta encalhado) e marca os baús envolvidos. Rotas das entregas desenhadas no mundo. Solo ou anfitrião. | N |
-| **Central Warden** | Janela com abas: Terraformação (valores, ritmo, próximo desbloqueio, tempo estimado, sugestão que equilibra as medidas e diz quantos geradores a energia precisa, e um planejador de quantas máquinas faltam para um prazo ou para um ritmo de etapa, como 1% por minuto), Estoque (tudo que a base guarda, com botão para marcar no mundo), Produção (itens por minuto das máquinas), Drones (problemas com explicação e solução, tabela por item) e Ajustes (todas as opções do mod, sem sair do jogo). | Ctrl+N |
+| **Central Warden** | Janela com abas: Terraformação (valores, ritmo, próximo desbloqueio, tempo estimado, sugestão que equilibra as medidas e diz quantos geradores a energia precisa, e um planejador de quantas máquinas faltam para um prazo ou para um ritmo de etapa, como 1% por minuto, e quantas máquinas novas substituem as antigas), Estoque (tudo que a base guarda, com botão para marcar no mundo), Produção (itens por minuto das máquinas), Drones (problemas com explicação e solução, tabela por item) e Ajustes (todas as opções do mod, sem sair do jogo). | C (ou Ctrl+N) |
 | **Alertas** | Aviso na tela quando a energia fica negativa, máquinas param por inventário cheio ou a logística trava. | automático |
 | **Timelapse** | Grava até 4 pontos de vista (Ctrl+Shift+T remove o último) e fotografa a evolução do planeta a cada 5 min de jogo e a cada etapa de terraformação, em `Timelapse\` na pasta do jogo. Para virar vídeo: `ffmpeg -framerate 24 -pattern_type glob -i "*.png" timelapse.mp4` (ou qualquer editor). | Ctrl+T |
 
@@ -63,7 +63,7 @@ Principais opções (todas com descrição em português e inglês no arquivo):
 
 ## Antes de desinstalar
 
-Com as pilhas, um baú pode guardar muito mais itens do que o jogo original permite. Se você desinstalar o mod, nada é apagado na hora, mas o jogo original só mostra os primeiros itens de cada inventário e não consegue carregar mais de 8000 itens num mesmo inventário. **Esvazie as pilhas grandes antes de desinstalar.** Em Ctrl+N > Ajustes, a seção "Desinstalar com segurança" lista o que está acima da capacidade, marca os baús no mundo e tem um modo que impede a entrada de itens novos enquanto você esvazia.
+Com as pilhas, um baú pode guardar muito mais itens do que o jogo original permite. Se você desinstalar o mod, nada é apagado na hora, mas o jogo original só mostra os primeiros itens de cada inventário e não consegue carregar mais de 8000 itens num mesmo inventário. **Esvazie as pilhas grandes antes de desinstalar.** Em C > Ajustes, a seção "Desinstalar com segurança" lista o que está acima da capacidade, marca os baús no mundo e tem um modo que impede a entrada de itens novos enquanto você esvazia.
 
 ## Multiplayer
 

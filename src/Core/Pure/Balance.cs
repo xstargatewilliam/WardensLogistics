@@ -101,6 +101,17 @@ namespace WardensLogistics.Core.Pure
         }
 
         /// <summary>
+        /// Quantas construções novas dão o mesmo ritmo que <paramref name="count"/> antigas.
+        /// 0 se não compensa (a nova não é melhor ou não sobra nenhuma a menos).
+        /// </summary>
+        public static int Replacement(int count, double oldRate, double newRate)
+        {
+            if (count <= 0 || oldRate <= 0 || newRate <= oldRate) return 0;
+            int n = Math.Max(1, SafeCeil(count * oldRate / newRate));
+            return n < count ? n : 0;
+        }
+
+        /// <summary>
         /// Construções a mais para cobrir <paramref name="remaining"/> em até <paramref name="targetSeconds"/>.
         /// 0 se o ritmo atual já chega no prazo; -1 se não há como calcular.
         /// </summary>
