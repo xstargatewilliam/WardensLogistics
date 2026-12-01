@@ -274,6 +274,27 @@ internal static class Tests
         Eq(true, s.ShouldBlock(false, false), "erro na conferência: bloqueia");
     }
 
+    private static void TestFillTo()
+    {
+        // Ritmos 0,83 / 1,50 / 0,60 (soma 2,93); alvo 6,0 -> nível 2,0 nas três.
+        var p = new List<Balance.Pace> { P(0.83, 0.15), P(1.50, 0.30), P(0.60, 0.20) };
+        var e = Balance.FillTo(p, 6.0);
+        Eq(8, e[0], "oxigênio: (2,0 − 0,83) / 0,15 = 7,8 → 8");
+        Eq(2, e[1], "calor: (2,0 − 1,5) / 0,3 = 1,67 → 2");
+        Eq(7, e[2], "pressão: (2,0 − 0,6) / 0,2 = 7");
+        // Alvo pequeno: só as mais lentas sobem (nível 0,83 entre pressão e oxigênio).
+        e = Balance.FillTo(p, 2.93 + 0.23);
+        Eq(0, e[1], "calor já está acima do nível");
+        Eq(true, e[2] >= 1 && e[0] <= 1, "pressão sobe primeiro");
+        // Já atinge: nada.
+        e = Balance.FillTo(p, 2.0);
+        Eq(0, e[0] + e[1] + e[2], "já no alvo");
+        // Medida sem construção conta como fixa; ritmo fixo de fora também.
+        e = Balance.FillTo(new List<Balance.Pace> { P(1, 0.5), P(3, 0) }, 6.0, 1.0);
+        Eq(2, e[0], "6 − 1 fixo − 3 sem construção = 2 -> +1 -> 2 construções");
+        Eq(Balance.MaxSuggestion, Balance.FillTo(new List<Balance.Pace> { P(0, 1e-9) }, 1e9)[0], "teto");
+    }
+
     private static void TestExtraForDeadline()
     {
         // faltam 7200, sobe 1/s (2 h); prazo 1 h -> precisa 2/s -> +1/s -> cada uma dá 0,3 -> 4

@@ -59,6 +59,48 @@ namespace WardensLogistics.Core.Pure
 
         /// <summary>Geradores a mais para a energia não ficar negativa depois de construir o que consome <paramref name="extraUse"/>.</summary>
         /// <summary>
+        /// Construções a mais para a soma dos ritmos chegar a <paramref name="totalTarget"/>,
+        /// subindo primeiro as medidas mais lentas (todas no mesmo nível, como água enchendo).
+        /// <paramref name="fixedRate"/> é o que sobe o total sem dar para construir mais
+        /// (medidas sem construção liberada). Ritmos em unidades por segundo.
+        /// </summary>
+        public static int[] FillTo(IList<Pace> paces, double totalTarget, double fixedRate = 0)
+        {
+            var extra = new int[paces.Count];
+            double need = totalTarget - fixedRate;
+            var open = new List<int>();
+            double now = 0;
+            for (int i = 0; i < paces.Count; i++)
+            {
+                double r = Math.Max(0, paces[i].Rate);
+                if (paces[i].PerBuilding > 0) open.Add(i);
+                else need -= r;
+                if (paces[i].PerBuilding > 0) now += r;
+            }
+            if (double.IsNaN(need) || open.Count == 0 || now >= need) return extra;
+            if (double.IsInfinity(need)) { foreach (int i in open) extra[i] = MaxSuggestion; return extra; }
+
+            // Nível L em que a soma de max(ritmo, L) dá o alvo.
+            open.Sort((x, y) => paces[x].Rate.CompareTo(paces[y].Rate));
+            double level = 0, below = 0;
+            for (int k = 0; k < open.Count; k++)
+            {
+                below += Math.Max(0, paces[open[k]].Rate);
+                double above = 0;
+                for (int j = k + 1; j < open.Count; j++) above += Math.Max(0, paces[open[j]].Rate);
+                level = (need - above) / (k + 1);
+                double next = k + 1 < open.Count ? Math.Max(0, paces[open[k + 1]].Rate) : double.PositiveInfinity;
+                if (level <= next) break;
+            }
+            foreach (int i in open)
+            {
+                double gap = level - Math.Max(0, paces[i].Rate);
+                if (gap > 0) extra[i] = SafeCeil(gap / paces[i].PerBuilding);
+            }
+            return extra;
+        }
+
+        /// <summary>
         /// Construções a mais para cobrir <paramref name="remaining"/> em até <paramref name="targetSeconds"/>.
         /// 0 se o ritmo atual já chega no prazo; -1 se não há como calcular.
         /// </summary>

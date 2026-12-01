@@ -58,6 +58,12 @@ namespace WardensLogistics.Terraformacao
             public List<UnitRow> Idle = new List<UnitRow>();  // construídas, com energia, paradas há mais de 30 s
             public bool Balanced = true;
 
+            // Etapa global (a mesma tela "Etapas de Terraformação" do jogo)
+            public string StageFrom, StageTo;   // null: sem próxima etapa
+            public double StageSpan;            // Ti entre o início da etapa atual e o da próxima
+            public double StageCompletion;      // 0..100, como o jogo mostra
+            public double TiRate;               // Ti por segundo agora
+
             // Construção que mais soma no índice (usada no Planejador)
             public Group TiBuilder;
             public float TiBuilderRate;
@@ -202,7 +208,50 @@ namespace WardensLogistics.Terraformacao
                     row.BestBuilderRateText = r.TiBuilderRateText;
                 }
             ComputeBalance(r, energyUnit);
+            ReadStage(r, handler);
             return r;
+        }
+
+        private static void ReadStage(Report r, WorldUnitsHandler handler)
+        {
+            var stages = Managers.GetManager<TerraformStagesHandler>();
+            var ti = handler.GetUnit(DataConfig.WorldUnitType.Terraformation);
+            if (stages == null || ti == null) return;
+            r.TiRate = ti.GetCurrentValuePersSec();
+            var from = stages.GetCurrentGlobalStage();
+            var to = stages.GetNextGlobalStage();
+            if (from == null || to == null) return;
+            r.StageSpan = to.GetStageStartValue() - from.GetStageStartValue();
+            if (r.StageSpan <= 0) return;
+            r.StageFrom = Readable.GetTerraformStageName(from);
+            r.StageTo = Readable.GetTerraformStageName(to);
+            r.StageCompletion = stages.GetNextGlobalStageCompletion();
+        }
+
+        /// <summary>
+        /// Construções para a etapa avançar <paramref name="percent"/>% a cada <paramref name="perSeconds"/> s,
+        /// subindo primeiro as medidas mais lentas. Vazio se já está nesse ritmo.
+        /// </summary>
+        public static List<Suggestion> ForStagePace(Report r, double percent, double perSeconds)
+        {
+            var asks = new List<(UnitRow, int)>();
+            if (r.StageTo == null || perSeconds <= 0) return Merge(asks);
+            double target = percent / 100.0 * r.StageSpan / perSeconds; // Ti por segundo
+            var rows = new List<UnitRow>();
+            var paces = new List<Core.Pure.Balance.Pace>();
+            double counted = 0;
+            foreach (var row in r.Rows)
+            {
+                if (System.Array.IndexOf(Balanced, row.Type) < 0) continue;
+                rows.Add(row);
+                bool can = row.BestBuilder != null && !r.Idle.Contains(row);
+                paces.Add(new Core.Pure.Balance.Pace { Rate = row.PerSecond, PerBuilding = can ? row.BestBuilderRate : 0 });
+                counted += System.Math.Max(0, row.PerSecond);
+            }
+            double other = System.Math.Max(0, r.TiRate - counted); // o que soma no índice fora das quatro medidas
+            var extra = Core.Pure.Balance.FillTo(paces, target, other);
+            for (int i = 0; i < rows.Count; i++) asks.Add((rows[i], extra[i]));
+            return Merge(asks);
         }
 
         private const float IdleAfterSeconds = 30f;

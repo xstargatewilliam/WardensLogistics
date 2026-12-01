@@ -47,6 +47,9 @@ namespace WardensLogistics.Logistica
         private const int TabTerraform = 0, TabStock = 1, TabProduction = 2, TabDrones = 3, TabSettings = 4;
 
         private static float _planHours = 1f;
+        private static bool _planByPace;           // Planejador: false = prazo do desbloqueio, true = ritmo da etapa
+        private static float _pacePercent = 1f;
+        private static float _paceSeconds = 60f;
         private static BepInEx.Configuration.ConfigEntry<UnityEngine.InputSystem.Key> _capturing;
         private static int _captureEndFrame = -1;
 
@@ -372,6 +375,11 @@ namespace WardensLogistics.Logistica
         private static void Planner(Terraformacao.Terraform.Report r)
         {
             Section(Text.Get("plan.title"));
+            var mode = Ui.Row(_content, 8f);
+            SmallButton(mode, Text.Get("plan.by_unlock"), !_planByPace, () => { _planByPace = false; Rebuild(true); });
+            SmallButton(mode, Text.Get("plan.by_pace"), _planByPace, () => { _planByPace = true; Rebuild(true); });
+            if (_planByPace) { PacePlanner(r); return; }
+
             var pick = Ui.Row(_content, 8f);
             Ui.Label(pick, Text.Get("plan.target"), 15f, Muted);
             foreach (float h in new[] { 0.5f, 1f, 3f, 8f })
@@ -408,6 +416,58 @@ namespace WardensLogistics.Logistica
                 else if (n == 0)
                     Paragraph(_content, Text.Get("plan.energy_ok"), 16f, Muted);
             }
+        }
+
+        /// <summary>
+        /// Ritmo da etapa: o jogador escolhe "1% por minuto" (por exemplo) e vê quantas
+        /// construções fazer, subindo primeiro as medidas mais lentas.
+        /// </summary>
+        private static void PacePlanner(Terraformacao.Terraform.Report r)
+        {
+            if (r.StageTo == null) { Paragraph(_content, Text.Get("plan.pace_done"), 15f, Muted); return; }
+
+            double nowPerMin = r.TiRate / r.StageSpan * 100.0 * 60.0;
+            Paragraph(_content, Text.Get("plan.pace_now", r.StageFrom, r.StageTo, r.StageCompletion.ToString("0.00"), PaceText(nowPerMin)), 16f, Color.white);
+
+            var amount = Ui.Row(_content, 8f);
+            Ui.Label(amount, Text.Get("plan.pace_want"), 15f, Muted);
+            foreach (float p in new[] { 0.1f, 0.5f, 1f, 5f })
+            {
+                float v = p;
+                SmallButton(amount, p.ToString("0.#") + "%", Mathf.Approximately(_pacePercent, p), () => { _pacePercent = v; Rebuild(true); });
+            }
+            Ui.Label(amount, Text.Get("plan.pace_per"), 15f, Muted);
+            foreach (var (sec, key) in new[] { (1f, "plan.unit_s"), (60f, "plan.unit_min"), (3600f, "plan.unit_h") })
+            {
+                float v = sec;
+                SmallButton(amount, Text.Get(key), Mathf.Approximately(_paceSeconds, sec), () => { _paceSeconds = v; Rebuild(true); });
+            }
+
+            var list = Terraformacao.Terraform.ForStagePace(r, _pacePercent, _paceSeconds);
+            if (list.Count == 0) { Paragraph(_content, Text.Get("plan.pace_ok"), 16f, Ok); return; }
+            foreach (var sug in list)
+                Paragraph(_content, Text.Get("plan.need", sug.Names, Count(sug.Count), Readable.GetGroupName(sug.Builder)), 16f, Color.white);
+            double left = 100.0 - r.StageCompletion;
+            Paragraph(_content, Text.Get("plan.pace_eta", r.StageTo, Terraformacao.Terraform.Duration(left / _pacePercent * _paceSeconds)), 15f, Muted);
+
+            float energyNeeded = Terraformacao.Terraform.EnergyUse(list);
+            if (energyNeeded > 0f)
+            {
+                int n = Core.Pure.Balance.GeneratorsNeeded(r.EnergyNet, energyNeeded, r.EnergyBuilderRate);
+                if (n > 0 && r.EnergyBuilder != null)
+                    Paragraph(_content, Text.Get("tf.energy_more", Count(n), Readable.GetGroupName(r.EnergyBuilder)), 16f, Warning);
+                else if (n == 0)
+                    Paragraph(_content, Text.Get("plan.energy_ok"), 16f, Muted);
+            }
+        }
+
+        /// <summary>Ritmo da etapa em %/min, mostrado na unidade que fica legível.</summary>
+        private static string PaceText(double perMin)
+        {
+            if (perMin <= 0) return Text.Get("tf.stopped");
+            if (perMin >= 60) return (perMin / 60).ToString("0.##") + "% / " + Text.Get("plan.unit_s");
+            if (perMin >= 0.1) return perMin.ToString("0.##") + "% / " + Text.Get("plan.unit_min");
+            return (perMin * 60).ToString("0.##") + "% / " + Text.Get("plan.unit_h");
         }
 
         /// <summary>Quantidade para a tela; no teto, a meta é inviável no ritmo atual.</summary>

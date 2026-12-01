@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.11.14
+- **Planejador por ritmo da etapa:** em Ctrl+N > Terraformação > Planejador > "Ritmo da etapa", escolha quanto a etapa deve andar (0,1%, 0,5%, 1% ou 5% por segundo, minuto ou hora) e veja quantas construções fazer. A porcentagem é a mesma da tela "Etapas de Terraformação" do jogo; as medidas mais lentas sobem primeiro, pedidos da mesma construção são juntados e a linha de energia diz quantos geradores construir. Mostra também em quanto tempo a próxima etapa chega nesse ritmo.
+- Descrição do Nexus refeita (inglês primeiro, funções atuais, instalação pelo Vortex).
+
 ## 0.11.13
 - **Estação de drones nunca empilha:** às vezes a estação era tratada como baú (a peça da máquina fica no objeto pai) e guardava drones a mais; depois de recarregar, os drones a mais ficavam voando parados em volta da estação, pesando no jogo. Agora o mod reconhece a estação pelo próprio jogo e a busca por máquinas também olha o objeto pai.
 - **Drone voltando para estação cheia sempre pousa:** estações que já tinham drones a mais voltam ao normal. Nenhum drone é criado ou apagado.
