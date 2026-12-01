@@ -140,15 +140,25 @@ namespace WardensLogistics.Core
         public static TMP_FontAsset GameFont()
         {
             if (_font != null) return _font;
+            // Prefere uma fonte do jogo que tenha "%" e acentos: a primeira que aparece na tela
+            // pode não ter o "%" (aparecia como "/" no Planejador).
+            TMP_FontAsset first = null;
             foreach (var t in Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
             {
                 if (t == null || t.font == null) continue;
                 if (t.gameObject.name.StartsWith("WardensLogistics") || t.GetComponentInParent<Canvas>() == null) continue;
                 if (t.GetComponentInParent<Canvas>().rootCanvas.name.StartsWith("WardensLogistics")) continue;
-                _font = t.font;
-                break;
+                if (first == null) first = t.font;
+                if (HasGlyphs(t.font)) { _font = t.font; break; }
             }
+            if (_font == null) _font = first;
             return _font != null ? _font : TMP_Settings.defaultFontAsset;
+        }
+
+        private static bool HasGlyphs(TMP_FontAsset font)
+        {
+            try { return font.HasCharacter('%', false, false) && font.HasCharacter('ç', false, false) && font.HasCharacter('ã', false, false); }
+            catch { return false; }
         }
     }
 }

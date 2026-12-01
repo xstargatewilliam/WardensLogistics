@@ -34,6 +34,61 @@ namespace WardensLogistics.Pilhas
             private static void Finalizer() => _hasIncoming = false;
         }
 
+        /// <summary>
+        /// Pegar um item do chão e minerar perguntam "a mochila está cheia?" antes de dizer
+        /// qual item vai entrar. Sem isso, com todos os espaços ocupados, o jogo recusava
+        /// (ou, ao terminar de minerar, descartava) um item que cabia numa pilha que já existe.
+        /// </summary>
+        private static void Expect(WorldObject wo, Group group = null)
+        {
+            string key = wo != null && wo.GetGroup() != null ? Stacks.Key(wo)
+                       : group != null && !Stacks.VariableIdentity(group) ? group.GetId() : null;
+            _incomingKey = key;
+            _hasIncoming = key != null;
+        }
+
+        [HarmonyPatch(typeof(ActionGrabable), nameof(ActionGrabable.OnAction))]
+        private static class GrabExpects
+        {
+            private static void Prefix(ActionGrabable __instance)
+            {
+                var woa = __instance.GetComponentInParent<WorldObjectAssociated>();
+                var net = __instance.GetComponentInParent<GroupNetworkContainer>();
+                Expect(woa != null ? woa.GetWorldObject() : null, net != null ? net.GetGroup() : null);
+            }
+
+            private static void Finalizer() => _hasIncoming = false;
+        }
+
+        [HarmonyPatch(typeof(ActionMinable), nameof(ActionMinable.OnAction))]
+        private static class MineStartExpects
+        {
+            private static void Prefix(ActionMinable __instance)
+            {
+                var woa = __instance.GetComponent<WorldObjectAssociated>();
+                Expect(woa != null ? woa.GetWorldObject() : null);
+            }
+
+            private static void Finalizer() => _hasIncoming = false;
+        }
+
+        /// <summary>Fim da mineração (corrotina FinishMining): com a mochila "cheia", o jogo descarta o item.</summary>
+        [HarmonyPatch]
+        private static class MineFinishExpects
+        {
+            private static System.Reflection.MethodBase TargetMethod() =>
+                AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(ActionMinable), "FinishMining"));
+
+            private static void Prefix(object __instance)
+            {
+                var mine = Traverse.Create(__instance).Field("<>4__this").GetValue<ActionMinable>();
+                var woa = mine != null ? mine.GetComponent<WorldObjectAssociated>() : null;
+                Expect(woa != null ? woa.GetWorldObject() : null);
+            }
+
+            private static void Finalizer() => _hasIncoming = false;
+        }
+
         [HarmonyPatch(typeof(Inventory), nameof(Inventory.IsFull))]
         private static class IsFullPatch
         {

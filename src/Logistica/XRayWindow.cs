@@ -427,14 +427,14 @@ namespace WardensLogistics.Logistica
             if (r.StageTo == null) { Paragraph(_content, Text.Get("plan.pace_done"), 15f, Muted); return; }
 
             double nowPerMin = r.TiRate / r.StageSpan * 100.0 * 60.0;
-            Paragraph(_content, Text.Get("plan.pace_now", r.StageFrom, r.StageTo, r.StageCompletion.ToString("0.00"), PaceText(nowPerMin)), 16f, Color.white);
+            Paragraph(_content, Text.Get("plan.pace_now", r.StageFrom, r.StageTo, r.StageCompletion.ToString("0.00") + Pct, PaceText(nowPerMin)), 16f, Color.white);
 
             var amount = Ui.Row(_content, 8f);
             Ui.Label(amount, Text.Get("plan.pace_want"), 15f, Muted);
             foreach (float p in new[] { 0.1f, 0.5f, 1f, 5f })
             {
                 float v = p;
-                SmallButton(amount, p.ToString("0.#") + "%", Mathf.Approximately(_pacePercent, p), () => { _pacePercent = v; Rebuild(true); });
+                SmallButton(amount, p.ToString("0.#") + Pct, Mathf.Approximately(_pacePercent, p), () => { _pacePercent = v; Rebuild(true); });
             }
             Ui.Label(amount, Text.Get("plan.pace_per"), 15f, Muted);
             foreach (var (sec, key) in new[] { (1f, "plan.unit_s"), (60f, "plan.unit_min"), (3600f, "plan.unit_h") })
@@ -461,13 +461,16 @@ namespace WardensLogistics.Logistica
             }
         }
 
+        /// <summary>"%" em negrito: na fonte do jogo, em tamanho pequeno, os círculos somem e ele parece "/".</summary>
+        private const string Pct = "<b>%</b>";
+
         /// <summary>Ritmo da etapa em %/min, mostrado na unidade que fica legível.</summary>
         private static string PaceText(double perMin)
         {
             if (perMin <= 0) return Text.Get("tf.stopped");
-            if (perMin >= 60) return (perMin / 60).ToString("0.##") + "% / " + Text.Get("plan.unit_s");
-            if (perMin >= 0.1) return perMin.ToString("0.##") + "% / " + Text.Get("plan.unit_min");
-            return (perMin * 60).ToString("0.##") + "% / " + Text.Get("plan.unit_h");
+            if (perMin >= 60) return (perMin / 60).ToString("0.##") + Pct + " / " + Text.Get("plan.unit_s");
+            if (perMin >= 0.1) return perMin.ToString("0.##") + Pct + " / " + Text.Get("plan.unit_min");
+            return (perMin * 60).ToString("0.##") + Pct + " / " + Text.Get("plan.unit_h");
         }
 
         /// <summary>Quantidade para a tela; no teto, a meta é inviável no ritmo atual.</summary>

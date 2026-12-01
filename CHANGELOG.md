@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.11.15
+- **Pegar e minerar com a mochila "cheia":** com todos os espaços ocupados, o jogo recusava um item que cabia numa pilha que já existe (e, ao terminar de minerar, descartava o minério). Agora o mod informa qual item está entrando ao pegar do chão, ao começar e ao terminar a mineração.
+- **Planejador:** o "%" aparecia como "/" na fonte do jogo em tamanho pequeno; agora em negrito, e o mod prefere uma fonte do jogo que tenha "%" e acentos.
+
 ## 0.11.14
 - **Planejador por ritmo da etapa:** em Ctrl+N > Terraformação > Planejador > "Ritmo da etapa", escolha quanto a etapa deve andar (0,1%, 0,5%, 1% ou 5% por segundo, minuto ou hora) e veja quantas construções fazer. A porcentagem é a mesma da tela "Etapas de Terraformação" do jogo; as medidas mais lentas sobem primeiro, pedidos da mesma construção são juntados e a linha de energia diz quantos geradores construir. Mostra também em quanto tempo a próxima etapa chega nesse ritmo.
 - Descrição do Nexus refeita (inglês primeiro, funções atuais, instalação pelo Vortex).
