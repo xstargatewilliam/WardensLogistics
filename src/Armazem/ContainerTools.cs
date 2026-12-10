@@ -68,7 +68,8 @@ namespace WardensLogistics.Armazem
 
             // Já tem nome: só troca se o nome atual for o de um item (dado por esta função ou
             // igual a um item). Nome escolhido pelo jogador, como "Base norte", fica.
-            string current = text.GetTextIsSet() ? text.GetText() : null;
+            string current = Game.TextOf(text);
+            if (string.IsNullOrEmpty(current)) current = null;
             bool buffer = Buffer.HasTag(current);
             if (current != null && !IsItemName(Buffer.StripTag(current))) return;
 
@@ -84,8 +85,7 @@ namespace WardensLogistics.Armazem
 
             string name = Readable.GetGroupName(only) + (buffer ? " " + BufferTag : "");
             if (name == current) return;
-            text.SetText(name);
-            ContainerIndex.Invalidate();
+            if (Game.SetTextSafe(text, name)) ContainerIndex.Invalidate();
         }
 
         private static HashSet<string> _itemNames;
@@ -127,7 +127,7 @@ namespace WardensLogistics.Armazem
             var entity = inv?.GetLogisticEntity();
             if (entity == null) return;
             (_copyDemand, _copySupply, _copyPriority) = entity.Serialize();
-            _copySource = OpenText()?.GetText();
+            _copySource = Game.TextOf(OpenText());
             Game.Notify(Text.Get("tools.copied", _copyDemand.Length, _copySupply.Length));
         }
 
@@ -150,14 +150,14 @@ namespace WardensLogistics.Armazem
             var inv = OpenContainer(out var window);
             if (inv == null || ContainerIndex.Find(inv) == null) return;
             var text = OpenText();
-            string name = text != null ? text.GetText() ?? "" : "";
+            string name = Game.TextOf(text) ?? "";
             bool legacy = Buffer.HasTag(name);
             bool on = Buffer.IsMarked(inv.GetId()) || legacy;
             if (legacy && text != null)
             {
                 // Marca da versão antiga: sai do nome; a partir de agora vale a lista.
                 name = Buffer.StripTag(name);
-                text.SetText(name);
+                Game.SetTextSafe(text, name);
                 window.SetContainerName(name);
                 ContainerIndex.Invalidate();
             }

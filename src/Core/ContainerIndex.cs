@@ -135,10 +135,19 @@ namespace WardensLogistics.Core
             {
                 var owner = all[i];
                 if (owner == null) continue;
-                if (Evaluate(owner, backpack, out var entry) == Verdict.Ok)
+                try
                 {
-                    Entries.Add(entry);
-                    Pilhas.Stacks.Register(entry.Inventory);
+                    if (Evaluate(owner, backpack, out var entry) == Verdict.Ok)
+                    {
+                        Entries.Add(entry);
+                        Pilhas.Stacks.Register(entry.Inventory);
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    // Um objeto ainda montando (recém-construído) não pode derrubar a varredura,
+                    // que roda dentro de fluxos do jogo como a construção.
+                    Plugin.Debug("[Core] skipped an inventory: " + e.Message);
                 }
             }
             Plugin.Debug($"[Core] Index refreshed: {Entries.Count} containers out of {all.Length} inventories.");
@@ -171,7 +180,7 @@ namespace WardensLogistics.Core
             if (inventory == backpack) return Verdict.IsBackpack;
 
             var text = root.GetComponentInChildren<WorldObjectText>(true);
-            string name = text != null ? text.GetText() : null;
+            string name = Game.TextOf(text);
             entry = new ContainerEntry
             {
                 Owner = owner,

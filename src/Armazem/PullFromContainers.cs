@@ -63,6 +63,13 @@ namespace WardensLogistics.Armazem
         {
             private static void Postfix(Inventory __instance, List<bool> __result, List<Group> groups)
             {
+                // Roda dentro do menu de construção do jogo: um erro aqui não pode escapar.
+                try { Apply(__instance, __result, groups); }
+                catch (Exception e) { Plugin.Log.LogWarning("[Pull] availability: " + e.Message); }
+            }
+
+            private static void Apply(Inventory __instance, List<bool> __result, List<Group> groups)
+            {
                 if (!Active || __result == null || groups == null || !__result.Contains(false)) return;
                 if (__instance != Game.Backpack) return;
 
@@ -156,6 +163,15 @@ namespace WardensLogistics.Armazem
         private static class Consumption
         {
             private static void Prefix(ref List<Group> groups, Inventory inventory, bool destroy)
+            {
+                // Roda dentro da resposta de rede da construção: se escapar um erro daqui, o jogo
+                // perde o fio das respostas e para de construir até reiniciar. Na dúvida, o jogo
+                // segue sozinho (tira da mochila o que houver).
+                try { Take(ref groups, inventory, destroy); }
+                catch (Exception e) { Plugin.Log.LogError("[Pull] consumption failed, the game removes from the backpack instead: " + e); }
+            }
+
+            private static void Take(ref List<Group> groups, Inventory inventory, bool destroy)
             {
                 if (!Active || groups == null || groups.Count == 0 || inventory == null) return;
                 if (inventory != Game.Backpack) return;

@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 0.90.1
+- **Construção travando depois de usar materiais dos baús:** na versão nova do jogo, ler a placa de nome de um baú recém-construído dá erro. O mod relia a lista de baús logo depois da construção, o erro escapava para dentro da resposta de rede e o jogo parava de construir até reiniciar. Agora o nome é lido com proteção (placa ainda não pronta = sem nome), a varredura pula objetos com problema e os três pontos do mod que rodam dentro da construção e do carregamento do jogo nunca deixam um erro escapar (na dúvida, o jogo segue sozinho e tira da mochila).
+
 ## 0.90.0 — beta pública
 Número novo para marcar a beta pública rumo à 1.0 (lê-se "0.9"; fica acima de 0.11 para o Vortex e o BepInEx reconhecerem como mais nova).
 - **Atualização do jogo (dezembro):** compatível com a versão nova do Planet Crafter (a barra tóxica saiu do jogo e a lista de estações de drones mudou de formato).

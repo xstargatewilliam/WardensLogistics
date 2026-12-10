@@ -6,6 +6,25 @@ namespace WardensLogistics.Core
     /// <summary>Acessos ao jogo usados por vários módulos, com checagem de nulo à moda Unity.</summary>
     internal static class Game
     {
+        /// <summary>
+        /// Nome de um objeto (placa de texto do baú). Num objeto recém-construído a placa ainda
+        /// não está ligada à rede e o jogo dá erro ao ler; aqui isso vira "sem nome".
+        /// </summary>
+        public static string TextOf(WorldObjectText text)
+        {
+            if (text == null) return null;
+            try { return text.GetText(); }
+            catch { return null; }
+        }
+
+        /// <summary>Muda o nome; num objeto que ainda não ficou pronto, não faz nada.</summary>
+        public static bool SetTextSafe(WorldObjectText text, string value)
+        {
+            if (text == null) return false;
+            try { text.SetText(value); return true; }
+            catch { return false; }
+        }
+
         public static PlayerMainController Player
         {
             get

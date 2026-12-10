@@ -268,9 +268,13 @@ namespace WardensLogistics.Pilhas
             private static void Postfix(InventoryAssociated __instance, Inventory inventory)
             {
                 if (inventory == null || __instance == null) return;
-                if (Core.ContainerIndex.IsStorage(__instance)) { Stacks.Register(inventory); return; }
-                var woa = __instance.GetComponentInParent<WorldObjectAssociated>();
-                Stacks.TryRegisterMachine(woa != null ? woa.gameObject : __instance.gameObject, inventory);
+                try // roda no carregamento e na construção do jogo: nunca deixa um erro escapar
+                {
+                    if (Core.ContainerIndex.IsStorage(__instance)) { Stacks.Register(inventory); return; }
+                    var woa = __instance.GetComponentInParent<WorldObjectAssociated>();
+                    Stacks.TryRegisterMachine(woa != null ? woa.gameObject : __instance.gameObject, inventory);
+                }
+                catch (Exception e) { Plugin.Log.LogWarning("[Stacks] register: " + e.Message); }
             }
         }
 
