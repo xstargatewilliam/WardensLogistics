@@ -41,6 +41,31 @@ namespace WardensLogistics.Pilhas
         public static Inventory CurrentDemand { get; private set; }
 
 
+        /// <summary>
+        /// Mecanismos do mapa que disparam com o inventário exatamente cheio (reator de fusão e
+        /// portas da DLC tóxica, por exemplo): nunca empilham. Marcados quando o jogo liga o
+        /// inventário a eles (a primeira chamada de OnInventoryModified), venha o baú de onde vier.
+        /// </summary>
+        [HarmonyPatch]
+        private static class MechanismsNeverStack
+        {
+            private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                foreach (var t in Core.ContainerIndex.Mechanisms)
+                {
+                    var m = AccessTools.Method(t, "OnInventoryModified");
+                    if (m != null) yield return m;
+                }
+            }
+
+            private static void Prefix(object __instance)
+            {
+                var inv = Traverse.Create(__instance).Field("_inventory").GetValue<Inventory>();
+                if (inv != null && Stacks.CanStack(inv)) Plugin.Log.LogInfo($"[Stacks] {__instance.GetType().Name}: inventory {inv.GetId()} no longer stacks (map mechanism).");
+                Stacks.Forbid(inv);
+            }
+        }
+
         /// <summary>Estação de drones: nunca empilha (marcada quando o jogo liga o inventário a ela).</summary>
         [HarmonyPatch(typeof(MachineDroneStation), nameof(MachineDroneStation.SetDroneStationInventory))]
         private static class DroneStationNeverStacks

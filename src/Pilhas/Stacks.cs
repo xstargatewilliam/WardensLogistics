@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Text;
 using SpaceCraft;
@@ -35,10 +36,10 @@ namespace WardensLogistics.Pilhas
         };
 
         /// <summary>Componentes que tornam o inventário especial: nunca empilha.</summary>
-        private static readonly System.Type[] NeverStack =
+        private static readonly System.Type[] NeverStack = new[]
         {
             typeof(MachineGrowerBase), typeof(MachineDroneStation),
-        };
+        }.Concat(Core.ContainerIndex.Mechanisms).ToArray();
         private static readonly HashSet<int> RocketInventories = new HashSet<int>();
 
         private static readonly HashSet<int> PlayerBackpacks = new HashSet<int>();

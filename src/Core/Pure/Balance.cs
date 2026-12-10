@@ -51,7 +51,10 @@ namespace WardensLogistics.Core.Pure
                 if (p.PerBuilding <= 0) continue;
                 if (target <= 0) { if (p.Rate <= 0) { r.Extra[i] = 1; r.Balanced = false; } continue; } // nada anda: uma de cada para começar
                 if (p.Rate * Tolerance >= target) continue;
-                r.Extra[i] = Math.Max(1, SafeCeil((target - Math.Max(0, p.Rate)) / p.PerBuilding));
+                // Alvo: entrar na faixa "no ritmo" (líder ÷ 1,25), o mesmo critério que decide se está
+                // equilibrado. Mirar no ritmo exato da líder pedia uma construção a mais que,
+                // depois de feita a primeira, a própria sugestão já não pedia.
+                r.Extra[i] = Math.Max(1, SafeCeil((target / Tolerance - Math.Max(0, p.Rate)) / p.PerBuilding));
                 r.Balanced = false;
             }
             return r;

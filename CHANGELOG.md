@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.90.0 — beta pública
+Número novo para marcar a beta pública rumo à 1.0 (lê-se "0.9"; fica acima de 0.11 para o Vortex e o BepInEx reconhecerem como mais nova).
+- **Atualização do jogo (dezembro):** compatível com a versão nova do Planet Crafter (a barra tóxica saiu do jogo e a lista de estações de drones mudou de formato).
+- **DLC tóxica, reator de fusão e construções "neutras":** esses mecanismos do mapa disparam quando o inventário tem exatamente um item por espaço; com as pilhas, isso nunca acontecia e o reator não drenava a água. Agora eles nunca empilham nem contam como baú. Quem já colocou fusíveis a mais deve tirar e deixar um por espaço. Relato: YaseiHaru e Andraelius (Nexus).
+- **Sugestão de terraformação:** mirava o ritmo exato da medida mais rápida e pedia uma construção a mais (2 Aquecedores T3 quando 1 bastava; 3 Brocas quando 2 bastavam). Agora mira a mesma faixa que a tela usa para dizer que está equilibrado.
+- **Nome automático dos baús:** quando o nome é o de um item e o conteúdo passa a ser outro item, o nome acompanha (inclusive em baús buffer). Nomes escolhidos pelo jogador não mudam.
+
 ## 0.11.16
 - **Tecla C abre e fecha a Central Warden** (Ctrl+N continua). Se o jogo já usar a tecla, o mod avisa e não abre por ela; troca em Ajustes > Geral > "Tecla da Central".
 - **Atualizar máquinas:** nova seção na aba Terraformação mostra quantas máquinas novas dão o mesmo ritmo das antigas já construídas ("13 × Broca T1 → 2 × Broca T3"), com a diferença de energia. Geradores também entram; máquinas que sobem mais de uma medida ficam de fora.

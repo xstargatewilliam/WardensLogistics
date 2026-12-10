@@ -17,7 +17,8 @@ if v.encode("utf-16-le") not in data:
     sys.exit(f"ERRO: a DLL compilada nao contem a versao {v}")
 print(f"DLL confere: versao {v}")
 PY
-if command -v dotnet >/dev/null; then dotnet run --project tests; fi
+# TESTS_ARGS: opções extras (ex.: --source pasta-local quando não há acesso ao NuGet).
+if command -v dotnet >/dev/null; then dotnet run --project tests $TESTS_ARGS; fi
 
 STAGE=$(mktemp -d)
 DEST="$STAGE/WardensLogistics"

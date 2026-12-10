@@ -157,11 +157,15 @@ namespace WardensLogistics.Logistica
         {
             if (_station != null) return _station;
             var lm = Managers.GetManager<LogisticManager>();
-            if (lm != null && lm.droneStationGroup != null)
-            {
-                var g = GroupsHandler.GetGroupViaId(lm.droneStationGroup.id);
-                if (g != null) _station = g.GetImage();
-            }
+            // O jogo passou a ter uma lista de estações (droneStationGroups); a primeira serve de ícone.
+            if (lm != null && lm.droneStationGroups != null)
+                foreach (var data in lm.droneStationGroups)
+                {
+                    var g = data != null ? GroupsHandler.GetGroupViaId(data.id) : null;
+                    if (g == null) continue;
+                    _station = g.GetImage();
+                    break;
+                }
             return _station;
         }
 

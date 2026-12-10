@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -34,13 +35,26 @@ namespace WardensLogistics.Core
     internal static class ContainerIndex
     {
         // Componentes que o jogo trata como "máquina com inventário" (InventoryAssociated.SetInventory).
-        private static readonly Type[] MachineTypes =
+        /// <summary>
+        /// Mecanismos do mapa (construções "neutras", como os reatores e portas da DLC tóxica) que
+        /// disparam quando o inventário fica exatamente cheio: quantidade de itens = espaços.
+        /// Nunca são baús nem empilham; senão um espaço aceitaria vários itens e o evento nunca
+        /// dispararia.
+        /// </summary>
+        public static readonly Type[] Mechanisms =
+        {
+            typeof(InventoryEventIfFull), typeof(InventoryHideIfFull), typeof(InventorySpawnNetworkObjectIfFull),
+            typeof(InventoryStartGameEvent), typeof(InventoryLockContent),
+        };
+
+        private static readonly Type[] MachineTypes = new[]
         {
             typeof(MachineGrowerBase), typeof(MachineGenerator), typeof(MachineConvertRecipe),
             typeof(MachineAutoCrafter), typeof(MachineDroneStation), typeof(MachineRocketBackAndForth),
             typeof(MachineDestructInventoryIfFull), typeof(MachineOptimizer), typeof(MachineDisintegrator),
             typeof(WorldUnitGenerationViaInventory), typeof(WorldUnitMultiplierViaInventory),
-        };
+        }.Concat(Mechanisms).ToArray();
+
 
         private enum Verdict { Ok, NoInventoryId, NotOpenableAsContainer, IsMachine, NoWorldObject, FromMap, NoInventory, IsBackpack }
 
@@ -177,7 +191,7 @@ namespace WardensLogistics.Core
             var woa = owner.GetComponentInParent<WorldObjectAssociated>();
             if (woa == null) woa = owner.GetComponentInChildren<WorldObjectAssociated>();
             var root = woa != null ? woa.gameObject : owner.gameObject;
-            return OpensAsContainer(root) && MachineOn(root) == null;
+            return OpensAsContainer(root) && MachineOn(root) == null && MachineOn(owner.gameObject) == null;
         }
 
         /// <summary>Mesma regra de IsStorage, a partir do objeto raiz (quem tem o WorldObjectAssociated).</summary>

@@ -185,7 +185,7 @@ namespace WardensLogistics.Terraformacao
             var hr = (RectTransform)health.transform;
             hr.GetWorldCorners(Corners);
             float left = Corners[0].x, right = Corners[2].x, top = Corners[1].y;
-            foreach (MonoBehaviour g in new MonoBehaviour[] { PlayerGaugeOxygen.Instance, PlayerGaugeThirst.Instance, PlayerGaugeToxic.Instance })
+            foreach (MonoBehaviour g in new MonoBehaviour[] { PlayerGaugeOxygen.Instance, PlayerGaugeThirst.Instance })
             {
                 if (g == null || !g.gameObject.activeInHierarchy) continue;
                 ((RectTransform)g.transform).GetWorldCorners(Corners);

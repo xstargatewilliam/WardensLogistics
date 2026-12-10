@@ -210,14 +210,25 @@ internal static class Tests
     private static void TestBalanceScreenshot()
     {
         // Print: oxigênio 0,83/s (Vegetubo +0,15), calor 1,50/s (+0,30), pressão 0,60/s (Broca +0,20).
+        // Alvo: a faixa "no ritmo", 1,50 ÷ 1,25 = 1,20/s.
         var r = Balance.ToFastest(new List<Balance.Pace> { P(0.83, 0.15), P(1.50, 0.30), P(0.60, 0.20) });
         Eq(1, r.Leader, "calor é o mais rápido");
-        Eq(5, r.Extra[0], "oxigênio: (1,50 − 0,83) / 0,15 = 4,5 → 5");
+        Eq(3, r.Extra[0], "oxigênio: (1,20 − 0,83) / 0,15 = 2,47 → 3");
         Eq(0, r.Extra[1], "calor: nada");
-        Eq(5, r.Extra[2], "pressão: (1,50 − 0,60) / 0,20 = 4,5 → 5");
+        Eq(3, r.Extra[2], "pressão: (1,20 − 0,60) / 0,20 = 3");
         Eq(false, r.Balanced, "desequilibrado");
-        Eq(true, 0.60 + 5 * 0.20 >= 1.50, "com 5 brocas, alcança");
-        Eq(true, 0.60 + 4 * 0.20 < 1.50, "com 4, não");
+        // Depois de construir o sugerido, a sugestão não pede mais nada.
+        r = Balance.ToFastest(new List<Balance.Pace> { P(0.83 + 3 * 0.15, 0.15), P(1.50, 0.30), P(0.60 + 3 * 0.20, 0.20) });
+        Eq(true, r.Balanced, "feito o sugerido, equilibrado");
+    }
+
+    private static void TestBalanceHeaterCase()
+    {
+        // Relato: oxigênio 59,40/s; calor 19,20/s; Aquecedor T3 +28,50. Pedia 2, mas 1 já bastou.
+        var r = Balance.ToFastest(new List<Balance.Pace> { P(59.40, 9), P(19.20, 28.5) });
+        Eq(1, r.Extra[1], "(47,52 − 19,20) / 28,5 = 0,99 → 1");
+        r = Balance.ToFastest(new List<Balance.Pace> { P(59.40, 9), P(47.70, 28.5) });
+        Eq(0, r.Extra[1], "com 1 feito, nada mais");
     }
 
     private static void TestBalanceAlreadyBalanced()
@@ -237,7 +248,7 @@ internal static class Tests
         Eq(0, r.Extra[2], "sem construção liberada");
         // Uma parada enquanto outra anda: puxa até o ritmo da líder.
         r = Balance.ToFastest(new List<Balance.Pace> { P(1.0, 0.25), P(0, 0.3) });
-        Eq(4, r.Extra[1], "1,0 / 0,3 = 3,33 → 4");
+        Eq(3, r.Extra[1], "(1,0 ÷ 1,25) / 0,3 = 2,67 → 3");
     }
 
     private static void TestBalanceExtremes()

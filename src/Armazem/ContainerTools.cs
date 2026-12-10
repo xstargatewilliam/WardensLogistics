@@ -8,8 +8,10 @@ namespace WardensLogistics.Armazem
 {
     /// <summary>
     /// Ferramentas da janela de baú:
-    /// - Etiquetar automaticamente: ao fechar um baú sem nome que só tem um tipo de item,
-    ///   ele recebe o nome desse item (pelo componente de texto do jogo, que sincroniza).
+    /// - Etiquetar automaticamente: ao fechar um baú que só tem um tipo de item, ele recebe o
+    ///   nome desse item (pelo componente de texto do jogo, que sincroniza). Se o nome atual já
+    ///   é o de um item e o conteúdo mudou para outro, o nome acompanha; nomes escolhidos pelo
+    ///   jogador ficam.
     /// - Copiar e colar a configuração de logística (pedido, oferta, prioridade).
     /// - Ligar e desligar o modo buffer (ver Buffer.cs).
     /// </summary>
@@ -62,7 +64,13 @@ namespace WardensLogistics.Armazem
             if (!Plugin.AutoNameEnabled.Value || _openedInventory == null) return;
             if (ContainerIndex.Find(_openedInventory) == null) return; // só baús (não máquinas)
             var text = OpenText();
-            if (text == null || text.GetTextIsSet()) return;
+            if (text == null) return;
+
+            // Já tem nome: só troca se o nome atual for o de um item (dado por esta função ou
+            // igual a um item). Nome escolhido pelo jogador, como "Base norte", fica.
+            string current = text.GetTextIsSet() ? text.GetText() : null;
+            bool buffer = Buffer.HasTag(current);
+            if (current != null && !IsItemName(Buffer.StripTag(current))) return;
 
             Group only = null;
             foreach (var wo in _openedInventory.GetInsideWorldObjects())
@@ -70,11 +78,38 @@ namespace WardensLogistics.Armazem
                 var g = wo?.GetGroup();
                 if (g == null) continue;
                 if (only == null) only = g;
-                else if (only != g) return; // mais de um tipo: deixa sem nome
+                else if (only != g) return; // mais de um tipo: mantém como está
             }
-            if (only == null) return;
-            text.SetText(Readable.GetGroupName(only));
+            if (only == null) return; // vazio: mantém o nome
+
+            string name = Readable.GetGroupName(only) + (buffer ? " " + BufferTag : "");
+            if (name == current) return;
+            text.SetText(name);
             ContainerIndex.Invalidate();
+        }
+
+        private static HashSet<string> _itemNames;
+        private static string _itemNamesLanguage;
+
+        /// <summary>O texto é o nome (no idioma atual do jogo) de algum item?</summary>
+        private static bool IsItemName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            // Troca de idioma do jogo muda os nomes: a "assinatura" é o nome do primeiro item.
+            var all = GroupsHandler.GetAllGroups();
+            string lang = all != null && all.Count > 0 && all[0] != null ? Readable.GetGroupName(all[0]) : "";
+            if (_itemNames == null || _itemNamesLanguage != lang)
+            {
+                _itemNames = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+                if (all != null)
+                    foreach (var g in all)
+                    {
+                        string n = g != null ? Readable.GetGroupName(g) : null;
+                        if (!string.IsNullOrEmpty(n)) _itemNames.Add(n.Trim());
+                    }
+                _itemNamesLanguage = lang;
+            }
+            return _itemNames.Contains(name.Trim());
         }
 
         /// <summary>Inventário do baú aberto (o lado que não é a mochila).</summary>

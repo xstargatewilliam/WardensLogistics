@@ -13,7 +13,7 @@ aplicada à sua base.
 
 Página no Nexus: https://www.nexusmods.com/planetcrafter/mods/269
 
-## Estado (0.11.11)
+## Estado (0.90.0, beta pública)
 
 | Módulo | Situação |
 |---|---|
@@ -40,7 +40,9 @@ para o Planet Crafter, não um sistema industrial.
 | 0.11.1 a 0.11.4 | Correções das quatro primeiras auditorias (feito) |
 | 0.11.5 a 0.11.11 | Ajustes de uso: pilhas de convidado, cliques da janela, assistente de terraformação, próximo desbloqueio na tela (feito) |
 | 0.11.12 | Correções da quinta auditoria: proteção do save por sessão, migração de arquivos antigos, buffers ao conectar, capacidade dos drones para DNA, sugestões sem contagem dupla |
-| 0.12.0 | Beta pública: testes no jogo (solo e multiplayer), relatos do Nexus, correções |
+| 0.11.13 a 0.11.16 | Relatos do Nexus e testes: estação de drones, mochila "cheia", planejador por ritmo da etapa, tecla da Central, atualizar máquinas, Shift+clique (feito) |
+| **0.90.0** | **Beta pública** (lê-se "0.9"): compatível com a atualização do jogo de dezembro, mecanismos da DLC tóxica, correções do equilíbrio e do nome automático |
+| 0.91, 0.92… | Correções dos relatos da beta (solo e multiplayer) |
 | 1.0.0-rc | Instalação (manual e Vortex), atualização, desinstalação, multiplayer e saves validados |
 | 1.0.0 | Escopo atual consolidado e documentado |
 | 1.x | Compatibilidade com atualizações do jogo e pequenas melhorias |
