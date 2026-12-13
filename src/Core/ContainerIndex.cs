@@ -10,13 +10,18 @@ namespace WardensLogistics.Core
 {
     internal sealed class ContainerEntry
     {
-        public InventoryAssociated Owner;
+        public Component Owner; // InventoryAssociated, ou o proxy de rede (convidado)
         public Inventory Inventory;
         public WorldObject WorldObject;
         public Vector3 Position;
         public string NameLower;
         public string DisplayName; // nome dado pelo jogador, como digitado
         public float DistanceSqr; // preenchido por Nearby()
+        /// <summary>
+        /// Convidado: cópia do conteúdo recebida do anfitrião (pode estar desatualizada).
+        /// Serve para consultar (estoque, busca), nunca para tirar ou guardar itens.
+        /// </summary>
+        public bool Snapshot;
     }
 
     /// <summary>
@@ -81,6 +86,7 @@ namespace WardensLogistics.Core
             {
                 var e = Entries[i];
                 if (e.Owner == null || e.Inventory == null) continue; // destruído desde a varredura
+                if (e.Snapshot) continue; // convidado: cópia pode estar velha; não tira nem guarda itens
                 e.DistanceSqr = (e.Position - pos.Value).sqrMagnitude;
                 if (e.DistanceSqr <= rangeSqr) NearbyBuffer.Add(e);
             }
@@ -150,10 +156,26 @@ namespace WardensLogistics.Core
                     Plugin.Debug("[Core] skipped an inventory: " + e.Message);
                 }
             }
+            // Convidado: baús construídos podem ter só o proxy de rede, sem InventoryAssociated.
+            if (Net.IsGuest)
+            {
+                var seen = new HashSet<Inventory>();
+                foreach (var e in Entries) seen.Add(e.Inventory);
+                foreach (var proxy in Object.FindObjectsByType<InventoryAssociatedProxy>(FindObjectsSortMode.None))
+                {
+                    if (proxy == null || proxy.GetComponent<InventoryAssociated>() != null) continue;
+                    try
+                    {
+                        if (Evaluate(proxy, backpack, out var entry) == Verdict.Ok && seen.Add(entry.Inventory))
+                            Entries.Add(entry);
+                    }
+                    catch (System.Exception e) { Plugin.Debug("[Core] skipped a proxy: " + e.Message); }
+                }
+            }
             Plugin.Debug($"[Core] Index refreshed: {Entries.Count} containers out of {all.Length} inventories.");
         }
 
-        private static Verdict Evaluate(InventoryAssociated owner, Inventory backpack, out ContainerEntry entry)
+        private static Verdict Evaluate(Component owner, Inventory backpack, out ContainerEntry entry)
         {
             entry = null;
             var woa = owner.GetComponentInParent<WorldObjectAssociated>();
@@ -163,8 +185,9 @@ namespace WardensLogistics.Core
             if (!OpensAsContainer(root)) return Verdict.NotOpenableAsContainer;
             if (MachineOn(root) != null) return Verdict.IsMachine;
 
-            if (woa == null) return Verdict.NoWorldObject;
-            var wo = woa.GetWorldObject();
+            var proxy = MainProxy(owner, root);
+            var wo = woa != null ? woa.GetWorldObject() : null;
+            if (wo == null && proxy != null) wo = GameFields.ProxyWorldObject(proxy); // convidado
             if (wo == null) return Verdict.NoWorldObject;
             if (!Plugin.IncludeWorldContainers.Value && WorldObjectsIdHandler.IsWorldObjectFromScene(wo.GetId()))
                 return Verdict.FromMap;
@@ -172,8 +195,10 @@ namespace WardensLogistics.Core
             // Baús construídos usam InventoryAssociatedProxy (componente de rede). O id pode
             // estar no InventoryAssociated ou, como faz o próprio proxy, no inventário ligado
             // ao WorldObject (GetLinkedInventoryId).
-            int id = owner.GetInventoryId();
+            int id = owner is InventoryAssociated ia ? ia.GetInventoryId() : -1;
             if (id < 0) id = wo.GetLinkedInventoryId();
+            // Convidado: o jogo guarda o id só no proxy de rede, depois de pedir ao anfitrião.
+            if (id <= 0 && proxy != null) id = GameFields.ProxyInventoryId(proxy);
             if (id <= 0) return Verdict.NoInventoryId;
             var inventory = InventoriesHandler.Instance.GetInventoryById(id);
             if (inventory == null) return Verdict.NoInventory;
@@ -189,8 +214,45 @@ namespace WardensLogistics.Core
                 Position = owner.transform.position,
                 NameLower = string.IsNullOrEmpty(name) ? "" : name.ToLowerInvariant(),
                 DisplayName = name ?? "",
+                Snapshot = Net.IsGuest,
             };
             return Verdict.Ok;
+        }
+
+        /// <summary>Proxy de rede do inventário principal do objeto (não o de saída de máquinas).</summary>
+        private static InventoryAssociatedProxy MainProxy(Component owner, GameObject root)
+        {
+            var own = owner.GetComponent<InventoryAssociatedProxy>();
+            if (own != null && GameFields.ProxySecondaryIndex(own) < 0) return own;
+            foreach (var p in root.GetComponentsInChildren<InventoryAssociatedProxy>(true))
+                if (p != null && GameFields.ProxySecondaryIndex(p) < 0) return p;
+            return null;
+        }
+
+        /// <summary>
+        /// Convidado: pede ao anfitrião o conteúdo de todos os baús construídos, do mesmo
+        /// jeito que o jogo faz ao abrir um baú. Chega uma cópia de cada um (não fica
+        /// sincronizada). Devolve quantos pedidos foram feitos.
+        /// </summary>
+        public static int RequestAllFromHost(Action onArrived)
+        {
+            if (!Net.IsGuest) return 0;
+            int asked = 0;
+            foreach (var proxy in Object.FindObjectsByType<InventoryAssociatedProxy>(FindObjectsSortMode.None))
+            {
+                try
+                {
+                    if (proxy == null || GameFields.ProxySecondaryIndex(proxy) >= 0) continue;
+                    var woa = proxy.GetComponentInParent<WorldObjectAssociated>();
+                    var root = woa != null ? woa.gameObject : proxy.gameObject;
+                    if (!IsStorageRoot(root)) continue;
+                    proxy.GetInventory((inv, wo) => { Invalidate(); onArrived?.Invoke(); });
+                    asked++;
+                }
+                catch (Exception e) { Plugin.Debug("[Core] request from host: " + e.Message); }
+            }
+            Invalidate();
+            return asked;
         }
 
         /// <summary>Se o objeto dono deste inventário é um baú (abre como baú e não é máquina).</summary>

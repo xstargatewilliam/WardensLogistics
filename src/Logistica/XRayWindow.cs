@@ -516,6 +516,18 @@ namespace WardensLogistics.Logistica
         private static void StockTab()
         {
             Section(Text.Get("stock.title"));
+            if (Core.Net.IsGuest)
+            {
+                // Convidado: o jogo só manda o conteúdo de um baú quando ele é aberto.
+                var guest = Ui.Row(_content, 8f);
+                SmallButton(guest, Text.Get("stock.guest_refresh"), false, () =>
+                {
+                    int asked = ContainerIndex.RequestAllFromHost(null);
+                    Game.Notify(Text.Get("stock.guest_asked", asked));
+                    _nextRefresh = Time.unscaledTime + 1.5f;
+                });
+                Paragraph(_content, Text.Get("stock.guest_note"), 14f, Muted);
+            }
             var player = Game.PlayerPosition;
             var lines = new Dictionary<Group, StockLine>();
             int containers = 0, items = 0;

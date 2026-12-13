@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.90.2
+- **Multiplayer, convidado:** a aba Estoque ficava vazia mesmo depois de abrir os baús. No convidado, o jogo guarda o número do inventário de cada baú num lugar diferente do anfitrião, e o mod só procurava onde o anfitrião guarda. Agora o convidado vê os baús que abriu, e o botão **Atualizar do anfitrião** pede o conteúdo de todos de uma vez (é uma cópia do momento). Busca, marcar baú, nome automático e buffer passam a funcionar no convidado. Pegar materiais dos baús ao construir e guardar rápido continuam só para o anfitrião, porque a cópia pode estar velha. Relato: ghdah17 (Nexus).
+- **Save com inventário perdido:** quando um objeto que mostra o próprio conteúdo (vaso, expositor) aponta para um inventário que não existe mais no save, o jogo dava erro ao carregar. Agora o objeto só fica sem mostrar o conteúdo, e o log diz qual objeto é e onde está, para achar a causa. Nada no save é alterado. Relato: Eternal50 (Nexus).
+
 ## 0.90.1
 - **Construção travando depois de usar materiais dos baús:** na versão nova do jogo, ler a placa de nome de um baú recém-construído dá erro. O mod relia a lista de baús logo depois da construção, o erro escapava para dentro da resposta de rede e o jogo parava de construir até reiniciar. Agora o nome é lido com proteção (placa ainda não pronta = sem nome), a varredura pula objetos com problema e os três pontos do mod que rodam dentro da construção e do carregamento do jogo nunca deixam um erro escapar (na dúvida, o jogo segue sozinho e tira da mochila).
 

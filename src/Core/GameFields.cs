@@ -29,6 +29,9 @@ namespace WardensLogistics.Core
         private static readonly AccessTools.FieldRef<LogisticManager, List<Inventory>> SuppliesRef = Try<LogisticManager, List<Inventory>>("_supplyInventories");
         private static readonly AccessTools.FieldRef<LogisticManager, HashSet<Drone>> FleetRef = Try<LogisticManager, HashSet<Drone>>("_droneFleet");
         private static readonly AccessTools.FieldRef<LogisticManager, HashSet<MachineDroneStation>> StationsRef = Try<LogisticManager, HashSet<MachineDroneStation>>("_allDroneStations");
+        private static readonly AccessTools.FieldRef<InventoryAssociatedProxy, int> ProxyIdRef = Try<InventoryAssociatedProxy, int>("_inventoryId");
+        private static readonly AccessTools.FieldRef<InventoryAssociatedProxy, int> ProxySecondaryRef = Try<InventoryAssociatedProxy, int>("_secondaryInventoryIndex");
+        private static readonly AccessTools.FieldRef<InventoryAssociatedProxy, WorldObject> ProxyWorldObjectRef = Try<InventoryAssociatedProxy, WorldObject>("_worldObject");
         private static readonly AccessTools.FieldRef<InventoriesHandler, object> QueueRef = Try<InventoriesHandler, object>("_callbackAddOrRemoveQueue");
 
         /// <summary>Tamanho real do inventário (fora da conta "virtual" da logística).</summary>
@@ -38,6 +41,14 @@ namespace WardensLogistics.Core
         public static List<Inventory> Supplies(LogisticManager lm) => SuppliesRef != null ? SuppliesRef(lm) : new List<Inventory>();
         public static HashSet<Drone> Fleet(LogisticManager lm) => FleetRef != null ? FleetRef(lm) : new HashSet<Drone>();
         public static HashSet<MachineDroneStation> Stations(LogisticManager lm) => StationsRef != null ? StationsRef(lm) : new HashSet<MachineDroneStation>();
+        /// <summary>
+        /// Id do inventário guardado no proxy de rede. No convidado é o único lugar com esse
+        /// número (o jogo o recebe do anfitrião ao abrir o baú). -1 se ainda não pediu.
+        /// </summary>
+        public static int ProxyInventoryId(InventoryAssociatedProxy p) => ProxyIdRef != null ? ProxyIdRef(p) : -1;
+        /// <summary>Índice do inventário secundário (-1 = inventário principal do objeto).</summary>
+        public static int ProxySecondaryIndex(InventoryAssociatedProxy p) => ProxySecondaryRef != null ? ProxySecondaryRef(p) : -1;
+        public static WorldObject ProxyWorldObject(InventoryAssociatedProxy p) => ProxyWorldObjectRef != null ? ProxyWorldObjectRef(p) : null;
         public static object CallbackQueue(InventoriesHandler h) => QueueRef != null ? QueueRef(h) : null;
 
         public static bool LogisticsAvailable => DemandsRef != null && SuppliesRef != null && FleetRef != null && StationsRef != null;
