@@ -124,6 +124,7 @@ namespace WardensLogistics.Core
         /// <summary>Troca de save: esquece a partida inteira, inclusive a lista de buffers.</summary>
         public static void ResetSession()
         {
+            Sinalizadores.BeaconIcons.Deserialize("");
             Armazem.Buffer.Deserialize(""); // a lista do mundo anterior não vale aqui (quem hospeda recarrega a sua do arquivo)
             ResetConnection();
         }
@@ -135,6 +136,7 @@ namespace WardensLogistics.Core
         private static void ResetConnection()
         {
             Armazem.Buffer.ForgetRemote();
+            Sinalizadores.BeaconIcons.ForgetRemote();
             Armazem.PullFromContainers.Session++; // respostas atrasadas da partida anterior deixam de valer
             _hostAnswered = _warnedNoHost = false;
             _firstHelloAt = -1f;
@@ -202,6 +204,14 @@ namespace WardensLogistics.Core
             foreach (var id in WithMod) Send(id, "S|" + list);
         }
 
+        /// <summary>Manda os ícones dos sinalizadores a todos os convidados com o mod.</summary>
+        public static void BroadcastBeaconIcons(string list)
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || !nm.IsServer) return;
+            foreach (var id in WithMod) Send(id, "J|" + list);
+        }
+
         // ---------- convidado ----------
 
         private static void ClientTick(NetworkManager nm)
@@ -230,6 +240,14 @@ namespace WardensLogistics.Core
             var nm = NetworkManager.Singleton;
             if (nm == null || !nm.IsListening || nm.IsServer) return;
             Send(NetworkManager.ServerClientId, $"B|{inventoryId}|{(on ? 1 : 0)}");
+        }
+
+        /// <summary>Convidado pede ao anfitrião para trocar o ícone de um sinalizador.</summary>
+        public static void RequestBeaconIcon(string request)
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || nm.IsServer) return;
+            Send(NetworkManager.ServerClientId, request);
         }
 
         // ---------- mensagens ----------
@@ -265,6 +283,7 @@ namespace WardensLogistics.Core
                             Game.Notify(Text.Get("net.guest_broken"), null, 8f);
                         Send(sender, Welcome());
                         Send(sender, "S|" + Armazem.Buffer.Serialize());
+                        Send(sender, "J|" + Sinalizadores.BeaconIcons.Serialize());
                         break;
                     case "W" when !server && sender == NetworkManager.ServerClientId: // anfitrião responde
                     {
@@ -305,6 +324,18 @@ namespace WardensLogistics.Core
                     case "R" when server: // convidado não aceitou as regras
                         if (WithMod.Contains(sender) && Allow(sender))
                             Game.Notify(Text.Get("net.guest_rejected", p.Length > 1 ? p[1] : "?"), null, 8f);
+                        break;
+                    case "I" when server: // convidado troca o ícone de um sinalizador
+                    {
+                        if (!WithMod.Contains(sender) || !Allow(sender)) break;
+                        bool ok = Pure.BeaconIconsFormat.TryParseRequest(message, out var at, out var iconId)
+                            && Sinalizadores.BeaconIcons.ValidRequest(at, iconId);
+                        if (ok) Sinalizadores.BeaconIcons.Set(at, iconId); // Set já envia a lista a todos
+                        if (!ok || !Sinalizadores.BeaconIcons.LastSetChanged) Send(sender, "J|" + Sinalizadores.BeaconIcons.Serialize());
+                        break;
+                    }
+                    case "J" when !server && sender == NetworkManager.ServerClientId: // ícones dos sinalizadores
+                        Sinalizadores.BeaconIcons.ReceiveFromHost(message.Length > 2 ? message.Substring(2) : "");
                         break;
                     case "S" when !server && sender == NetworkManager.ServerClientId: // lista de buffers do anfitrião
                         Armazem.Buffer.ReceiveFromHost(p.Length > 1 ? p[1] : "");

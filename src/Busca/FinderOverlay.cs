@@ -141,7 +141,7 @@ namespace WardensLogistics.Busca
             GUI.color = new Color(0f, 0f, 0f, 0.8f);
             GUI.DrawTexture(box, _background);
             GUI.color = Color.white;
-            GUI.Label(new Rect(box.x + pad, box.y + pad, width - 2 * pad, titleH), Text.Get("search.title"), _name);
+            GUI.Label(new Rect(box.x + pad, box.y + pad, width - 2 * pad, titleH), SearchBox.Title ?? Text.Get("search.title"), _name);
 
             float y = box.y + pad + titleH;
             if (list.Count == 0)
@@ -163,8 +163,11 @@ namespace WardensLogistics.Busca
                 float icon = rowH - 6f * scale;
                 DrawSprite(new Rect(r.x + 4f * scale, r.y + 3f * scale, icon, icon), s.Group.GetImage());
                 GUI.Label(new Rect(r.x + icon + 14f * scale, r.y, r.width * 0.6f, rowH), s.Name, _row);
-                string count = s.InContainers > 0 ? Text.Get("search.in_containers", s.InContainers) : Text.Get("search.none_stored");
-                GUI.Label(new Rect(r.x, r.y, r.width - 8f * scale, rowH), count, _rowCount);
+                if (!SearchBox.PickMode)
+                {
+                    string count = s.InContainers > 0 ? Text.Get("search.in_containers", s.InContainers) : Text.Get("search.none_stored");
+                    GUI.Label(new Rect(r.x, r.y, r.width - 8f * scale, rowH), count, _rowCount);
+                }
                 y += rowH;
             }
         }

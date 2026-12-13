@@ -39,6 +39,11 @@ namespace WardensLogistics.Busca
 
         public static bool IsActive => _active && _window != null;
 
+        // Modo "escolher item": em vez de procurar nos baús, entrega o item escolhido a quem abriu.
+        private static System.Action<Group> _pick;
+        public static string Title { get; private set; }
+        public static bool PickMode => _pick != null;
+
         /// <summary>
         /// Retângulo da caixa de texto do jogo em coordenadas de tela do IMGUI (origem no
         /// canto superior esquerdo), para a lista aparecer logo abaixo dela.
@@ -65,7 +70,7 @@ namespace WardensLogistics.Busca
         }
         public static IReadOnlyList<Suggestion> Suggestions => Current;
 
-        public static void Open()
+        public static void Open(System.Action<Group> pick = null, string title = null)
         {
             var windows = Managers.GetManager<WindowsHandler>();
             if (windows == null) return;
@@ -74,6 +79,8 @@ namespace WardensLogistics.Busca
 
             _window = window;
             _active = true;
+            _pick = pick;
+            Title = title;
             _chosen = null;
             _lastText = null;
             BuildCatalog();
@@ -203,8 +210,18 @@ namespace WardensLogistics.Busca
                 _window = null;
                 Current.Clear();
                 var chosen = _chosen;
+                var pick = _pick;
                 _chosen = null;
-                if (chosen != null) ItemFinder.Find(new List<Group> { chosen }, null, closeHint: false);
+                _pick = null;
+                Title = null;
+                if (chosen == null) return;
+                if (pick != null)
+                {
+                    try { pick(chosen); }
+                    catch (System.Exception e) { Plugin.Log.LogWarning("[Search] pick: " + e.Message); }
+                    return;
+                }
+                ItemFinder.Find(new List<Group> { chosen }, null, closeHint: false);
             }
         }
     }

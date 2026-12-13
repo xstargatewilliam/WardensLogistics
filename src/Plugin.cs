@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.90.2";
+        public const string Version = "0.90.3";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;
@@ -35,6 +35,7 @@ namespace WardensLogistics
         internal static ConfigEntry<string> Language;
         internal static ConfigEntry<bool> DebugLog;
         internal static ConfigEntry<bool> NextUnlockHud;
+        internal static ConfigEntry<bool> BeaconIcons;
         internal static ConfigEntry<bool> ShowKeyHints;
 
         // Núcleo
@@ -106,6 +107,9 @@ namespace WardensLogistics
             NextUnlockHud = Config.Bind("1. General", "NextUnlockHud", true,
                 "Acima da barra de vida: ícone, nome e tempo do próximo item a ser desbloqueado pela terraformação.\n" +
                 "Above the health bar: icon, name and time of the next item unlocked by terraformation.");
+            BeaconIcons = Config.Bind("1. General", "BeaconIcons", true,
+                "Na janela de cor do sinalizador, escolher o ícone de um item para aparecer dentro dele na tela.\n" +
+                "In a beacon's color window, choose an item icon to show inside the beacon on screen.");
             HubKey = Config.Bind("1. General", "HubKey", Key.C,
                 "Tecla que abre e fecha a Central Warden (Ctrl+N também funciona). Se o jogo já usar a tecla, o mod avisa e não abre por ela.\n" +
                 "Key that opens and closes the Warden Hub (Ctrl+N also works). If the game already uses the key, the mod warns and doesn't open with it.");
@@ -242,6 +246,7 @@ namespace WardensLogistics
             Logistica.XRayOverlay.Create();
             KeyHints.Create();
             Terraformacao.NextUnlockHud.Create();
+            Sinalizadores.BeaconIconsOverlay.Create();
             Timelapse.Timelapse.Create();
             Core.Progress.Create();
             Core.Net.Create();

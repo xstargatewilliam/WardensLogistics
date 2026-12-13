@@ -497,4 +497,30 @@ internal static class Tests
         Eq(true, Files.IsIntList(""), "lista vazia");
         Eq(false, Files.IsIntList("1,a"), "lista inválida");
     }
+
+    private static void TestBeaconIcons()
+    {
+        var at = BeaconIconsFormat.Quantize(123.44f, -5.06f, 900.06f);
+        Eq("1234;-51;9001", at.ToString(), "posição em decímetros");
+        var icons = new Dictionary<BeaconIconsFormat.Pos, string> { [at] = "Iron", [BeaconIconsFormat.Quantize(0, 0, 0)] = "Vegetube2" };
+        string text = BeaconIconsFormat.Format(icons);
+        Eq(true, BeaconIconsFormat.IsValidFile(text), "arquivo gerado é válido");
+        var back = BeaconIconsFormat.Parse(text);
+        Eq(2, back.Count, "lê as duas entradas");
+        Eq("Iron", back[at], "item de volta");
+        // Arredondamento diferente no convidado: acha a mesma posição.
+        Eq(true, BeaconIconsFormat.TryFindNear(back, BeaconIconsFormat.Quantize(123.9f, -5.0f, 900.0f), out var near) && near.Equals(at), "tolerância de 1 m");
+        Eq(false, BeaconIconsFormat.TryFindNear(back, BeaconIconsFormat.Quantize(130f, -5f, 900f), out _), "6,5 m longe não é o mesmo");
+        // Entradas ruins: ignoradas na leitura, recusadas como arquivo.
+        Eq(1, BeaconIconsFormat.Parse("1;2;3;Iron/x;2;3;Iron/1;2;3;a|b/1;2;Iron").Count, "só a entrada boa");
+        Eq(false, BeaconIconsFormat.IsValidFile("1;2;3;Iron/lixo"), "arquivo com lixo");
+        Eq(true, BeaconIconsFormat.IsValidFile(""), "arquivo vazio vale");
+        Eq(false, BeaconIconsFormat.ValidId("Ferro é"), "id com acento/espaço");
+        // Pedido do convidado.
+        string req = BeaconIconsFormat.FormatRequest(at, "Iron");
+        Eq(true, BeaconIconsFormat.TryParseRequest(req, out var rAt, out var rId) && rAt.Equals(at) && rId == "Iron", "pedido de ida e volta");
+        Eq(true, BeaconIconsFormat.TryParseRequest("I|1;2;3|", out _, out var none) && none == "", "pedido para tirar o ícone");
+        Eq(false, BeaconIconsFormat.TryParseRequest("I|1;2|Iron", out _, out _), "posição incompleta");
+        Eq(false, BeaconIconsFormat.TryParseRequest("I|1;2;3|a/b", out _, out _), "id inválido");
+    }
 }

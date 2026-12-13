@@ -82,6 +82,7 @@ namespace WardensLogistics.Core
                 _announce = false;
                 _floor = LoadFloor();
                 Armazem.Buffer.OnWorldLoaded(save);
+                Sinalizadores.BeaconIcons.OnWorldLoaded(save);
                 if (!Plugin.ModuleOk(Plugin.ModuleSave))
                 {
                     // A leitura própria dos inventários não carregou: o jogo voltou a cortar
