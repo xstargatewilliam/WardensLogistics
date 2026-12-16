@@ -19,7 +19,7 @@ namespace WardensLogistics
     {
         public const string Guid = "wardenslogistics.theplanetcrafter";
         public const string Name = "Wardens Logistics";
-        public const string Version = "0.90.3";
+        public const string Version = "0.90.4";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;

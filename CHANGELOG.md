@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 0.90.4
+- **Compatível com o ARCHITECT (Davemuziek):** a Central fechava sozinha depois de um segundo. O ARCHITECT tem um vigia que fecha todas as janelas quando o jogo diz que há uma janela aberta mas nenhuma janela do jogo está ativa, e a Central é uma janela do mod. Enquanto a Central está aberta, o Wardens zera o contador desse vigia. Sem o ARCHITECT, nada muda. Relato: Nikholas09 (Nexus).
+
 ## 0.90.3
 - **Save em carregamento infinito com baús gigantes:** o jogo manda o conteúdo de um inventário numa mensagem de rede de até 64 KB (cerca de 8000 itens), até para o próprio anfitrião ao carregar o mundo. Com pilhas, um baú grande passa disso, a mensagem estourava e o carregamento parava para sempre. Agora o anfitrião manda a mensagem para si mesmo sem a lista (ele nem a lê), e para um convidado a lista vai cortada no limite, com aviso no log; os itens continuam todos no save. Relatos: Eternal50 e YucelKurtuldu (Nexus).
 - **Ícone nos sinalizadores:** a janela de cor do sinalizador ganha um painel "Ícone do sinalizador". Em **Escolher ícone**, digite o nome do item e escolha na lista; o ícone aparece dentro do hexágono do sinalizador na tela. **Tirar ícone** volta ao normal. A escolha fica num arquivo do mod por save (fora do save do jogo) e, no multiplayer, o anfitrião guarda e envia a todos os jogadores com o mod; o convidado também pode escolher. Liga e desliga em Ajustes > Geral > "Ícone nos sinalizadores".

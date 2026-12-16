@@ -94,6 +94,7 @@ namespace WardensLogistics.Logistica
             if (!_open) return;
             // Alguma parte do jogo pode travar o cursor de novo: com a janela aberta ele fica solto.
             if (Cursor.lockState != CursorLockMode.None) CursorStateManager.SetLockCursorStatus(isLocked: false);
+            Compat.Architect.KeepWindowOpen();
             try { HandleMouse(); }
             catch (System.Exception e) { Plugin.Debug("[Window] mouse: " + e.Message); }
             if (_capturing != null) { CaptureKey(); return; }
