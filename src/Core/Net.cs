@@ -37,6 +37,8 @@ namespace WardensLogistics.Core
 
         /// <summary>Regras recebidas do anfitrião (convidado), ou null (solo, anfitrião, ou ainda sem resposta).</summary>
         public static Rules HostRules { get; private set; }
+        /// <summary>Convidado: o anfitrião guarda e tira itens dos baús por ele (0.91+).</summary>
+        public static bool HostServesGuests { get; private set; }
 
         /// <summary>Convidado numa partida online: só empilha com as regras do anfitrião.</summary>
         public static bool IsGuest
@@ -142,6 +144,7 @@ namespace WardensLogistics.Core
             _firstHelloAt = -1f;
             _lastWelcome = null;
             HostRules = null;
+            HostServesGuests = false;
             FirstSeen.Clear();
             WithMod.Clear();
             Warned.Clear();
@@ -187,6 +190,7 @@ namespace WardensLogistics.Core
             Optimizer = Plugin.StackOptimizer.Value,
             Rockets = Plugin.StackRockets.Value,
             Uninstall = Plugin.UninstallMode.Value,
+            GuestServices = true,
         });
 
         /// <summary>Limite de pedidos por convidado, para um cliente com defeito não encher o disco do anfitrião.</summary>
@@ -241,6 +245,23 @@ namespace WardensLogistics.Core
             if (nm == null || !nm.IsListening || nm.IsServer) return;
             Send(NetworkManager.ServerClientId, $"B|{inventoryId}|{(on ? 1 : 0)}");
         }
+
+        /// <summary>Convidado pede ao anfitrião para guardar a mochila dele nos baús próximos.</summary>
+        public static void RequestQuickStore()
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || nm.IsServer) return;
+            Send(NetworkManager.ServerClientId, "K");
+        }
+
+        /// <summary>Anfitrião responde a um convidado (só para quem tem o mod).</summary>
+        public static void SendToGuest(ulong guest, string message)
+        {
+            if (WithMod.Contains(guest)) Send(guest, message);
+        }
+
+        /// <summary>Convidado conhecido, com o mod.</summary>
+        public static bool GuestHasMod(ulong guest) => WithMod.Contains(guest);
 
         /// <summary>Convidado pede ao anfitrião para trocar o ícone de um sinalizador.</summary>
         public static void RequestBeaconIcon(string request)
@@ -302,6 +323,7 @@ namespace WardensLogistics.Core
                             Plugin.Log.LogWarning($"[Net] Host rules not compatible (host {w.Version}, protocol {w.Protocol}, stack {w.StackSize}). Stacking off for this guest.");
                             break;
                         }
+                        HostServesGuests = w.GuestServices;
                         HostRules = new Rules { StackSize = w.StackSize, Machines = w.Machines, Optimizer = w.Optimizer, Rockets = w.Rockets, Uninstall = w.Uninstall };
                         if (firstAnswer && w.Version != Plugin.Version)
                             Game.Notify(Text.Get("net.version_mismatch", Plugin.Version, w.Version), null, 8f);
@@ -324,6 +346,13 @@ namespace WardensLogistics.Core
                     case "R" when server: // convidado não aceitou as regras
                         if (WithMod.Contains(sender) && Allow(sender))
                             Game.Notify(Text.Get("net.guest_rejected", p.Length > 1 ? p[1] : "?"), null, 8f);
+                        break;
+                    case "K" when server: // convidado aperta K: o anfitrião guarda a mochila dele
+                        if (!WithMod.Contains(sender) || !Allow(sender)) break;
+                        Armazem.QuickStore.RunForGuest(sender);
+                        break;
+                    case "k" when !server && sender == NetworkManager.ServerClientId: // resultado do K
+                        Armazem.QuickStore.ShowHostResult(message);
                         break;
                     case "I" when server: // convidado troca o ícone de um sinalizador
                     {

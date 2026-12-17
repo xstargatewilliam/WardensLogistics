@@ -523,4 +523,19 @@ internal static class Tests
         Eq(false, BeaconIconsFormat.TryParseRequest("I|1;2|Iron", out _, out _), "posição incompleta");
         Eq(false, BeaconIconsFormat.TryParseRequest("I|1;2;3|a/b", out _, out _), "id inválido");
     }
+
+    private static void TestGuestServices()
+    {
+        var w = new Protocol.Welcome { Version = "0.91.0", StackSize = 250, GuestServices = true };
+        string text = Protocol.FormatWelcome(w);
+        Eq(true, Protocol.TryParseWelcome(text, 999, out var back) && back.GuestServices && back.Compatible, "anfitrião novo avisa que atende convidados");
+        Eq(true, Protocol.TryParseWelcome("W|0.90.4|250|1|1|1|0|P2", 999, out var old) && !old.GuestServices && old.Compatible, "anfitrião antigo: sem atendimento, regras valem");
+        var stored = new List<KeyValuePair<string, int>> { new KeyValuePair<string, int>("Iron", 12), new KeyValuePair<string, int>("Cobalt", 3) };
+        string res = Protocol.FormatStoreResult('-', 2, stored);
+        Eq(true, Protocol.TryParseStoreResult(res, out char r, out int refused, out var list) && r == '-' && refused == 2 && list.Count == 2 && list[0].Value == 12, "resultado do K de ida e volta");
+        Eq(true, Protocol.TryParseStoreResult("k|c|0|", out char c, out _, out var none) && c == 'c' && none.Count == 0, "nenhum baú perto");
+        Eq(false, Protocol.TryParseStoreResult("k|x|0|", out _, out _, out _), "motivo desconhecido");
+        Eq(false, Protocol.TryParseStoreResult("k|-|0|Iron:abc", out _, out _, out _), "quantidade inválida");
+        Eq(false, Protocol.TryParseStoreResult("k|-|-1|", out _, out _, out _), "recusados negativo");
+    }
 }

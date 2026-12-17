@@ -68,7 +68,7 @@ Com as pilhas, um baú pode guardar muito mais itens do que o jogo original perm
 
 ## Multiplayer
 
-Todos os jogadores precisam do mod. Ao entrar, cada jogador com o mod se apresenta ao anfitrião: o anfitrião é avisado se alguém entrou sem o mod ou com outra versão, e os convidados usam o tamanho de pilha do anfitrião. Raio-x, produção e alertas de máquinas funcionam para quem hospeda.
+Todos os jogadores precisam do mod. Ao entrar, cada jogador com o mod se apresenta ao anfitrião: o anfitrião é avisado se alguém entrou sem o mod ou com outra versão, e os convidados usam o tamanho de pilha do anfitrião. Raio-x, produção e alertas de máquinas funcionam para quem hospeda. Guardar rápido (K) e materiais dos baús funcionam também para convidados: o anfitrião faz o trabalho com os baús por eles (anfitrião com 0.91 ou mais nova).
 
 ## Traduções
 

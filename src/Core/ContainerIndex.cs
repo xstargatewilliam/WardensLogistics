@@ -76,18 +76,28 @@ namespace WardensLogistics.Core
         /// </summary>
         public static List<ContainerEntry> Nearby(float radius)
         {
-            NearbyBuffer.Clear();
             var pos = Game.PlayerPosition;
-            if (pos == null) return NearbyBuffer;
+            if (pos == null) { NearbyBuffer.Clear(); return NearbyBuffer; }
+            return NearbyAt(pos.Value, radius, includeSnapshot: false);
+        }
 
+        /// <summary>
+        /// Baús perto de um ponto, do mais perto para o mais longe. O anfitrião usa com a
+        /// posição de um convidado. Cópias do convidado (Snapshot) só entram quando pedido:
+        /// servem para mostrar o que existe, nunca para tirar ou guardar itens.
+        /// A lista devolvida é reaproveitada pela próxima chamada.
+        /// </summary>
+        public static List<ContainerEntry> NearbyAt(Vector3 pos, float radius, bool includeSnapshot)
+        {
+            NearbyBuffer.Clear();
             EnsureFresh();
             float rangeSqr = radius * radius;
             for (int i = 0; i < Entries.Count; i++)
             {
                 var e = Entries[i];
                 if (e.Owner == null || e.Inventory == null) continue; // destruído desde a varredura
-                if (e.Snapshot) continue; // convidado: cópia pode estar velha; não tira nem guarda itens
-                e.DistanceSqr = (e.Position - pos.Value).sqrMagnitude;
+                if (e.Snapshot && !includeSnapshot) continue;
+                e.DistanceSqr = (e.Position - pos).sqrMagnitude;
                 if (e.DistanceSqr <= rangeSqr) NearbyBuffer.Add(e);
             }
             NearbyBuffer.Sort((a, b) => a.DistanceSqr.CompareTo(b.DistanceSqr));
@@ -227,6 +237,34 @@ namespace WardensLogistics.Core
             foreach (var p in root.GetComponentsInChildren<InventoryAssociatedProxy>(true))
                 if (p != null && GameFields.ProxySecondaryIndex(p) < 0) return p;
             return null;
+        }
+
+        private static float _nextNearbyRequest;
+
+        /// <summary>
+        /// Convidado: pede ao anfitrião o conteúdo dos baús perto do jogador, no máximo a cada
+        /// poucos segundos. Mantém a cópia em dia enquanto o menu de construção está aberto.
+        /// </summary>
+        public static void RequestNearbyFromHost(float radius, float everySeconds)
+        {
+            if (!Net.IsGuest || Time.unscaledTime < _nextNearbyRequest) return;
+            _nextNearbyRequest = Time.unscaledTime + everySeconds;
+            var pos = Game.PlayerPosition;
+            if (pos == null) return;
+            float rangeSqr = radius * radius;
+            foreach (var proxy in Object.FindObjectsByType<InventoryAssociatedProxy>(FindObjectsSortMode.None))
+            {
+                try
+                {
+                    if (proxy == null || GameFields.ProxySecondaryIndex(proxy) >= 0) continue;
+                    if ((proxy.transform.position - pos.Value).sqrMagnitude > rangeSqr) continue;
+                    var woa = proxy.GetComponentInParent<WorldObjectAssociated>();
+                    var root = woa != null ? woa.gameObject : proxy.gameObject;
+                    if (!IsStorageRoot(root)) continue;
+                    proxy.GetInventory((inv, wo) => Invalidate());
+                }
+                catch (Exception e) { Plugin.Debug("[Core] nearby from host: " + e.Message); }
+            }
         }
 
         /// <summary>

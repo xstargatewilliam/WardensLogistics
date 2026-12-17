@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.91.0
+- **Multiplayer: convidados usam guardar rápido (K) e materiais dos baús.** Quem mexe nos baús é sempre o anfitrião, que tem o conteúdo real deles:
+  - **Construir e fabricar:** no multiplayer o convidado não tira os materiais sozinho, ele pede ao anfitrião para tirar da mochila dele. Quando falta algo na mochila, o anfitrião completa com os baús perto daquele jogador. No convidado, a cópia dos baús próximos só serve para liberar o botão de construir e é renovada a cada 5 segundos enquanto o menu está aberto.
+  - **Guardar rápido (K):** o convidado manda o pedido, o anfitrião guarda a mochila dele nos baús próximos e devolve o resumo para o aviso na tela do convidado.
+  - Valem as regras do anfitrião (ligado/desligado, alcance, itens excluídos, progressão). O anfitrião precisa ter a 0.91 ou mais nova; com um anfitrião antigo, o convidado recebe um aviso e nada muda.
+  - Limite conhecido: se outro jogador tirar um material do baú no mesmo instante, o anfitrião procura em outro baú próximo e depois na mochila; se não houver em lugar nenhum, a construção já aconteceu (o jogo base também não espera essa resposta).
+  - Relato: Nikholas09 (Nexus).
+
 ## 0.90.4
 - **Compatível com o ARCHITECT (Davemuziek):** a Central fechava sozinha depois de um segundo. O ARCHITECT tem um vigia que fecha todas as janelas quando o jogo diz que há uma janela aberta mas nenhuma janela do jogo está ativa, e a Central é uma janela do mod. Enquanto a Central está aberta, o Wardens zera o contador desse vigia. Sem o ARCHITECT, nada muda. Relato: Nikholas09 (Nexus).
 

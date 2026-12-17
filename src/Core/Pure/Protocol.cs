@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace WardensLogistics.Core.Pure
@@ -23,12 +24,14 @@ namespace WardensLogistics.Core.Pure
             public bool Compatible = true;
             public int StackSize;   // 0 = pilhas desligadas no anfitrião
             public bool Machines = true, Optimizer = true, Rockets = true, Uninstall;
+            /// <summary>O anfitrião faz pelos convidados o trabalho com baús (guardar rápido, materiais dos baús).</summary>
+            public bool GuestServices;
         }
 
         private static string Flag(bool b) => b ? "1" : "0";
 
         public static string FormatWelcome(Welcome w) =>
-            $"W|{w.Version}|{w.StackSize}|{Flag(w.Machines)}|{Flag(w.Optimizer)}|{Flag(w.Rockets)}|{Flag(w.Uninstall)}|P{w.Protocol}";
+            $"W|{w.Version}|{w.StackSize}|{Flag(w.Machines)}|{Flag(w.Optimizer)}|{Flag(w.Rockets)}|{Flag(w.Uninstall)}|P{w.Protocol}|G{Flag(w.GuestServices)}";
 
         /// <summary>Lê a resposta do anfitrião. Versões antigas mandavam só versão e pilha: o resto fica no padrão.</summary>
         public static bool TryParseWelcome(string message, int maxStack, out Welcome w)
@@ -55,7 +58,40 @@ namespace WardensLogistics.Core.Pure
                 Optimizer = p.Length <= 4 || p[4] == "1",
                 Rockets = p.Length <= 5 || p[5] == "1",
                 Uninstall = p.Length > 6 && p[6] == "1",
+                // Campo novo (0.91): versões antigas do anfitrião não mandam, então fica desligado.
+                GuestServices = p.Length > 8 && p[8] == "G1",
             };
+            return true;
+        }
+
+        // ---------- guardar rápido feito pelo anfitrião para um convidado ----------
+
+        /// <summary>Resultado: "k|motivo|recusados|id:n,id:n". Motivo: "-" guardou, "n" nada combina, "c" nenhum baú perto.</summary>
+        public static string FormatStoreResult(char reason, int refused, IEnumerable<KeyValuePair<string, int>> stored)
+        {
+            var parts = new List<string>();
+            foreach (var pair in stored)
+                if (BeaconIconsFormat.ValidId(pair.Key) && pair.Value > 0) parts.Add(pair.Key + ":" + pair.Value);
+            return "k|" + reason + "|" + Math.Max(0, refused) + "|" + string.Join(",", parts);
+        }
+
+        public static bool TryParseStoreResult(string message, out char reason, out int refused, out List<KeyValuePair<string, int>> stored)
+        {
+            reason = 'n';
+            refused = 0;
+            stored = new List<KeyValuePair<string, int>>();
+            if (string.IsNullOrEmpty(message)) return false;
+            var p = message.Split('|');
+            if (p.Length != 4 || p[0] != "k" || p[1].Length != 1 || "-nc".IndexOf(p[1][0]) < 0) return false;
+            if (!int.TryParse(p[2], out refused) || refused < 0) return false;
+            reason = p[1][0];
+            if (p[3].Length == 0) return true;
+            foreach (var part in p[3].Split(','))
+            {
+                var kv = part.Split(':');
+                if (kv.Length != 2 || !BeaconIconsFormat.ValidId(kv[0]) || !int.TryParse(kv[1], out int n) || n <= 0) return false;
+                stored.Add(new KeyValuePair<string, int>(kv[0], n));
+            }
             return true;
         }
 

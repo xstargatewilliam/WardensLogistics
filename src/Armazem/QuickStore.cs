@@ -32,6 +32,13 @@ namespace WardensLogistics.Armazem
         /// <summary>Guarda nos baús próximos (nenhuma janela aberta).</summary>
         public static void RunNearby()
         {
+            // Convidado: quem mexe nos baús é o anfitrião, que tem o conteúdo real deles.
+            if (Net.IsGuest)
+            {
+                if (Net.HostServesGuests) Net.RequestQuickStore();
+                else Game.Notify(Text.Get("store.host_old"));
+                return;
+            }
             var containers = ContainerIndex.Nearby(Plugin.StoreRadius);
             if (containers.Count == 0)
             {
@@ -82,6 +89,8 @@ namespace WardensLogistics.Armazem
             public bool Sealed;
             public bool Expired; // passou do tempo limite: respostas tardias só vão para o log
             public string EmptyKey;
+            /// <summary>Quem fica sabendo do resultado (padrão: aviso na tela de quem apertou K).</summary>
+            public Action<Batch> Finish;
             public readonly Dictionary<Group, int> Confirmed = new Dictionary<Group, int>();
 
             public void Done(Group group, bool ok)
@@ -105,6 +114,7 @@ namespace WardensLogistics.Armazem
                 }
                 if (!Sealed || Pending > 0) return;
                 Sealed = false; // só uma vez
+                if (Finish != null) { Finish(this); return; }
                 Report(Confirmed, EmptyKey);
                 if (Refused > 0) Game.Notify(Text.Get("store.refused", Refused));
                 Plugin.Debug($"[QuickStore] Stored {Confirmed.Count} item type(s); {Refused} refused by the server.");
@@ -147,14 +157,23 @@ namespace WardensLogistics.Armazem
             if (Busy()) { Game.Notify(Text.Get("store.busy")); return; }
             var batch = new Batch { EmptyKey = emptyKey };
             var backpack = Game.Backpack;
+            if (backpack == null || InventoriesHandler.Instance == null) return;
+            Dispatch(backpack, targets, batch);
+            batch.Sealed = true;
+            if (batch.Pending > 0) { _running = batch; _runningSince = UnityEngine.Time.unscaledTime; }
+            batch.TryFinish(); // nada enviado: avisa na hora
+        }
+
+        /// <summary>
+        /// Manda cada item da mochila para o primeiro baú que combina e tem espaço.
+        /// Copia da mochila: a transferência é assíncrona e o inventário só muda quando o
+        /// servidor responde. Por isso o espaço livre e o conteúdo novo de cada baú são
+        /// contados à parte (Room / Planned), já considerando as pilhas.
+        /// </summary>
+        private static void Dispatch(Inventory backpack, List<Target> targets, Batch batch)
+        {
             var handler = InventoriesHandler.Instance;
-            if (backpack == null || handler == null) return;
-
             var excluded = ParseExcluded(Plugin.QuickStoreExcluded.Value);
-
-            // Copia da mochila: a transferência é assíncrona e o inventário só muda
-            // quando o servidor responde. Por isso o espaço livre e o conteúdo novo
-            // de cada baú são contados à parte (Room / Planned), já considerando as pilhas.
             foreach (var item in new List<WorldObject>(backpack.GetInsideWorldObjects()))
             {
                 var group = item?.GetGroup();
@@ -174,9 +193,67 @@ namespace WardensLogistics.Armazem
                     break;
                 }
             }
-            batch.Sealed = true;
-            if (batch.Pending > 0) { _running = batch; _runningSince = UnityEngine.Time.unscaledTime; }
-            batch.TryFinish(); // nada enviado: avisa na hora
+        }
+
+        // ---------- multiplayer: o anfitrião guarda pelo convidado ----------
+
+        /// <summary>
+        /// Anfitrião: um convidado apertou K. Guarda a mochila dele nos baús perto dele, com
+        /// as regras de guardar rápido do anfitrião, e devolve o resultado para o aviso na tela dele.
+        /// </summary>
+        public static void RunForGuest(ulong guest)
+        {
+            try
+            {
+                if (!Plugin.QuickStoreEnabled.Value) { Net.SendToGuest(guest, Core.Pure.Protocol.FormatStoreResult('n', 0, new KeyValuePair<string, int>[0])); return; }
+                var player = Managers.GetManager<PlayersManager>()?.GetOwnedPlayerController(guest);
+                var backpack = player != null ? player.GetPlayerBackpack()?.GetInventory() : null;
+                if (backpack == null || InventoriesHandler.Instance == null) return;
+
+                var containers = ContainerIndex.NearbyAt(player.transform.position, Plugin.StoreRadius, includeSnapshot: false);
+                if (containers.Count == 0)
+                {
+                    Net.SendToGuest(guest, Core.Pure.Protocol.FormatStoreResult('c', 0, new KeyValuePair<string, int>[0]));
+                    return;
+                }
+                var targets = new List<Target>(containers.Count);
+                foreach (var c in containers)
+                    targets.Add(new Target { Inventory = c.Inventory, NameLower = c.NameLower, Room = new Pilhas.CapacityPlanner(c.Inventory) });
+
+                var batch = new Batch
+                {
+                    EmptyKey = "store.nothing",
+                    Finish = b =>
+                    {
+                        var stored = new List<KeyValuePair<string, int>>();
+                        foreach (var pair in b.Confirmed) stored.Add(new KeyValuePair<string, int>(pair.Key.GetId(), pair.Value));
+                        Net.SendToGuest(guest, Core.Pure.Protocol.FormatStoreResult(stored.Count > 0 ? '-' : 'n', b.Refused, stored));
+                        Plugin.Debug($"[QuickStore] For guest {guest}: {stored.Count} type(s) stored, {b.Refused} refused.");
+                    },
+                };
+                Dispatch(backpack, targets, batch);
+                batch.Sealed = true;
+                batch.TryFinish();
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[QuickStore] for guest: " + e.Message); }
+        }
+
+        /// <summary>Convidado: mostra o resultado que o anfitrião mandou.</summary>
+        public static void ShowHostResult(string message)
+        {
+            if (!Core.Pure.Protocol.TryParseStoreResult(message, out char reason, out int refused, out var stored)) return;
+            if (reason == 'c') Game.Notify(Text.Get("store.no_containers"));
+            else
+            {
+                var groups = new Dictionary<Group, int>();
+                foreach (var pair in stored)
+                {
+                    var g = GroupsHandler.GetGroupViaId(pair.Key);
+                    if (g != null) groups[g] = pair.Value;
+                }
+                Report(groups, "store.nothing");
+            }
+            if (refused > 0) Game.Notify(Text.Get("store.refused", refused));
         }
 
         private static void Report(Dictionary<Group, int> stored, string emptyKey)

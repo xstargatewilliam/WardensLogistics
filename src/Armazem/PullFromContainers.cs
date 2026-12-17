@@ -45,7 +45,18 @@ namespace WardensLogistics.Armazem
             if (_countsFrame == Time.frameCount) return Counts;
             _countsFrame = Time.frameCount;
             Counts.Clear();
-            foreach (var c in ContainerIndex.Nearby(Plugin.PullRadius))
+            List<ContainerEntry> containers;
+            if (Net.IsGuest)
+            {
+                // Convidado: o anfitrião é quem tira dos baús (veja GuestConsumption). Aqui a cópia
+                // dos baús só libera o botão de construir; ela é renovada a cada poucos segundos.
+                var pos = Game.PlayerPosition;
+                if (!Net.HostServesGuests || pos == null) return Counts;
+                ContainerIndex.RequestNearbyFromHost(Plugin.PullRadius, 5f);
+                containers = ContainerIndex.NearbyAt(pos.Value, Plugin.PullRadius, includeSnapshot: true);
+            }
+            else containers = ContainerIndex.Nearby(Plugin.PullRadius);
+            foreach (var c in containers)
             {
                 foreach (var wo in c.Inventory.GetInsideWorldObjects())
                 {
@@ -104,6 +115,7 @@ namespace WardensLogistics.Armazem
             public int Session;
             public List<ContainerEntry> Containers;
             public Inventory Backpack;
+            public bool Display = true; // aviso na tela de quem constrói (falso quando o anfitrião tira por um convidado)
         }
 
         private static void RemoveFromContainer(Operation op, Inventory source, List<WorldObject> items, bool destroy, int retriesLeft)
@@ -111,7 +123,7 @@ namespace WardensLogistics.Armazem
             int invId = source.GetId();
             var groups = new List<Group>(items.Count);
             foreach (var wo in items) groups.Add(wo.GetGroup());
-            InventoriesHandler.Instance.RemoveItemsFromInventory(items.AsReadOnly(), source, destroy, displayInformation: true, ok =>
+            InventoriesHandler.Instance.RemoveItemsFromInventory(items.AsReadOnly(), source, destroy, displayInformation: op.Display, ok =>
             {
                 if (Trace.On) Plugin.Log.LogInfo($"[Pull] Server reply for container {invId} ({items.Count} item(s)): success={ok} | {Trace.State()}");
                 if (!ok) Compensate(op, groups, destroy, retriesLeft);
@@ -148,7 +160,7 @@ namespace WardensLogistics.Armazem
                     foreach (var pair in plan) RemoveFromContainer(op, pair.Key, pair.Value, destroy, retriesLeft - 1);
                     // O que não está em nenhum baú sai da mochila de quem construiu (o servidor tira o que houver).
                     if (missing.Count > 0 && op.Backpack != null)
-                        InventoriesHandler.Instance.RemoveItemsFromInventory(missing, op.Backpack, destroy, displayInformation: true,
+                        InventoriesHandler.Instance.RemoveItemsFromInventory(missing, op.Backpack, destroy, displayInformation: op.Display,
                             ok => Plugin.Log.LogWarning($"[Pull] Charged {missing.Count} missing ingredient(s) to the backpack: success={ok}. " +
                                 "If something was not found anywhere, the build already happened (the base game does not wait for the removal either)."));
                 }
@@ -229,6 +241,84 @@ namespace WardensLogistics.Armazem
                 groups = keep;
                 Plugin.Debug($"[Pull] Took {taken.Count} ingredient(s) from {plan.Count} container(s); backpack keeps [{Ids(keep)}] | {Trace.State()}");
             }
+        }
+
+        // ---------- multiplayer: o anfitrião tira dos baús pelo convidado ----------
+
+        private static bool HostActive => Plugin.PullEnabled.Value && Plugin.ModuleOk(Plugin.ModulePull) && !Game.FreeCraft && Progress.Unlocked(Progress.Feature.Pull);
+
+        /// <summary>
+        /// No multiplayer, o convidado não tira os materiais sozinho: pede ao anfitrião para
+        /// tirar da mochila dele. Quando falta algo na mochila, o anfitrião completa com os baús
+        /// perto daquele jogador, com o conteúdo real dos baús (o convidado só tem uma cópia).
+        /// O que não estiver nem na mochila nem nos baús segue para o jogo, que recusa como sempre.
+        /// </summary>
+        [HarmonyPatch(typeof(InventoriesHandler), "RemoveItemsFromInventoryServerRpc")]
+        private static class GuestConsumption
+        {
+            private static void Prefix(ref int[] groupHashes, int inventoryId, bool destroy, Unity.Netcode.RpcParams rpcParams)
+            {
+                // Roda dentro da mensagem de rede do convidado: nenhum erro pode escapar daqui.
+                try { TakeForGuest(ref groupHashes, inventoryId, destroy, rpcParams.Receive.SenderClientId); }
+                catch (Exception e) { Plugin.Log.LogError("[Pull] guest consumption failed, the game removes from the backpack instead: " + e); }
+            }
+        }
+
+        private static void TakeForGuest(ref int[] groupHashes, int inventoryId, bool destroy, ulong sender)
+        {
+            var nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm == null || !nm.IsServer || sender == nm.LocalClientId) return; // o próprio anfitrião usa Consumption
+            if (!HostActive || groupHashes == null || groupHashes.Length == 0 || !Net.GuestHasMod(sender)) return;
+
+            var player = Managers.GetManager<PlayersManager>()?.GetOwnedPlayerController(sender);
+            var backpack = player != null ? player.GetPlayerBackpack()?.GetInventory() : null;
+            if (backpack == null || backpack.GetId() != inventoryId) return; // só a mochila do próprio convidado
+
+            var groups = new List<Group>(groupHashes.Length);
+            foreach (int h in groupHashes)
+            {
+                var g = GroupsHandler.GetGroupFromHash(h);
+                if (g == null) return; // item desconhecido: o jogo decide sozinho
+                groups.Add(g);
+            }
+
+            List<bool> inBackpack;
+            _guard++;
+            try { inBackpack = backpack.ItemsContainsStatus(groups); }
+            finally { _guard--; }
+            if (!inBackpack.Contains(false)) return;
+
+            var containers = new List<ContainerEntry>(ContainerIndex.NearbyAt(player.transform.position, Plugin.PullRadius, includeSnapshot: false));
+            var keep = new List<int>(groupHashes.Length);
+            var plan = new Dictionary<Inventory, List<WorldObject>>();
+            var taken = new HashSet<WorldObject>();
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (inBackpack[i]) { keep.Add(groupHashes[i]); continue; }
+                WorldObject found = null;
+                Inventory source = null;
+                foreach (var c in containers)
+                {
+                    foreach (var wo in c.Inventory.GetInsideWorldObjects())
+                        if (wo != null && wo.GetGroup() == groups[i] && !taken.Contains(wo)) { found = wo; break; }
+                    if (found != null) { source = c.Inventory; break; }
+                }
+                if (found == null) { keep.Add(groupHashes[i]); continue; }
+                taken.Add(found);
+                if (!plan.TryGetValue(source, out var list)) plan[source] = list = new List<WorldObject>();
+                list.Add(found);
+            }
+            if (plan.Count == 0) return;
+
+            _guard++;
+            try
+            {
+                var op = new Operation { Session = Session, Containers = containers, Backpack = backpack, Display = false };
+                foreach (var pair in plan) RemoveFromContainer(op, pair.Key, pair.Value, destroy, retriesLeft: 2);
+            }
+            finally { _guard--; }
+            groupHashes = keep.ToArray();
+            Plugin.Debug($"[Pull] For guest {sender}: took {taken.Count} ingredient(s) from {plan.Count} container(s).");
         }
     }
 }
